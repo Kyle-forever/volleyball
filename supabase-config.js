@@ -1,0 +1,2 @@
+// Public browser credentials only. Row Level Security protects all data.
+window.SUPABASE_CONFIG={url:'https://izxmfbwigzxqwcftlfhj.supabase.co',publishableKey:'sb_publishable_c4Y9JuD7PsfMZFW8MXLugg_PmbJ6ZiS'};
