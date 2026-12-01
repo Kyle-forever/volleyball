@@ -11,6 +11,38 @@
   authButton.className='btn'; authButton.style.marginRight='12px';
   document.querySelector('.topright').prepend(authButton);
 
+  const authStyles=document.createElement('style');
+  authStyles.textContent='.auth-shade{position:fixed;inset:0;background:#08100dcc;display:grid;place-items:center;z-index:20;padding:18px}.auth-card{width:min(420px,100%);background:var(--panel,#182630);color:var(--ink,#eef2e8);border:1px solid var(--line,#34454b);padding:24px;box-shadow:0 20px 70px #0006}.auth-card h2{margin:0 0 8px}.auth-card p{color:var(--muted,#9eaca6);font-size:14px;line-height:1.5}.auth-card label{display:grid;gap:7px;margin:18px 0;color:var(--muted,#9eaca6);font-size:13px}.auth-card input{width:100%;padding:12px;background:#101820;border:1px solid var(--line,#34454b);color:var(--ink,#eef2e8);font:inherit}.auth-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:18px}.auth-actions button{padding:11px 15px}.auth-error{color:#ff805c!important;min-height:1.3em}.auth-close{float:right;border:0;background:transparent;color:inherit;font-size:22px;cursor:pointer}';
+  document.head.append(authStyles);
+  let authShade=null;
+  function closeAuth(){authShade?.remove();authShade=null;}
+  function showAuthStep(step,email='',nickname=''){
+    closeAuth();
+    authShade=document.createElement('div');authShade.className='auth-shade';
+    authShade.innerHTML=step==='email'?`<section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button class="auth-close" aria-label="关闭">×</button><h2 id="auth-title">邮箱登录</h2><p>输入邮箱，我们会发送 6 位验证码。无需打开邮件链接。</p><label>邮箱<input id="auth-email" type="email" autocomplete="email" placeholder="name@example.com" required></label><label>球友昵称<input id="auth-nickname" maxlength="24" autocomplete="nickname" placeholder="怎么称呼你"></label><p class="auth-error" aria-live="polite"></p><div class="auth-actions"><button class="btn" data-cancel>取消</button><button class="btn primary" data-send>发送验证码</button></div></section>`:`<section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button class="auth-close" aria-label="关闭">×</button><h2 id="auth-title">输入邮箱验证码</h2><p>验证码已发送到 <b>${email.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</b>。请查看收件箱或垃圾邮件。</p><label>6 位验证码<input id="auth-token" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456" required></label><p class="auth-error" aria-live="polite"></p><div class="auth-actions"><button class="btn" data-back>返回</button><button class="btn primary" data-verify>验证并登录</button></div></section>`;
+    document.body.append(authShade);
+    authShade.querySelector('.auth-close').onclick=closeAuth;
+    authShade.querySelector('[data-cancel]')?.addEventListener('click',closeAuth);
+    authShade.querySelector('[data-back]')?.addEventListener('click',()=>showAuthStep('email',email,nickname));
+    authShade.querySelector('[data-send]')?.addEventListener('click',async()=>{
+      const address=authShade.querySelector('#auth-email').value.trim();const nick=authShade.querySelector('#auth-nickname').value.trim()||'球友';const errorBox=authShade.querySelector('.auth-error');
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)){errorBox.textContent='请输入有效的邮箱地址';return;}
+      const button=authShade.querySelector('[data-send]');button.disabled=true;button.textContent='正在发送…';
+      const {error}=await sb.auth.signInWithOtp({email:address,options:{data:{nickname:nick},shouldCreateUser:true}});
+      if(error){errorBox.textContent=error.message;button.disabled=false;button.textContent='重新发送验证码';return;}
+      showAuthStep('code',address,nick);
+    });
+    authShade.querySelector('[data-verify]')?.addEventListener('click',async()=>{
+      const token=authShade.querySelector('#auth-token').value.trim();const errorBox=authShade.querySelector('.auth-error');
+      if(!/^\d{6,8}$/.test(token)){errorBox.textContent='请输入邮件中的验证码';return;}
+      const button=authShade.querySelector('[data-verify]');button.disabled=true;button.textContent='正在验证…';
+      const {error}=await sb.auth.verifyOtp({email,token,type:'email'});
+      if(error){errorBox.textContent=error.message;button.disabled=false;button.textContent='验证并登录';return;}
+      await refreshAuth();closeAuth();toast('登录成功');await loadGames();
+    });
+    const focus=authShade.querySelector(step==='email'?'#auth-email':'#auth-token');focus?.focus();
+  }
+
   async function loadGames() {
     const {data: rows,error} = await sb.from('games').select('id,title,starts_at,court,max_players,status,registrations(player_id,profiles(nickname))').neq('status','cancelled').gte('starts_at',new Date(Date.now()-3600000).toISOString()).order('starts_at');
     if(error) { toast('云端球局读取失败：请确认已在 Supabase 执行数据库脚本'); return; }
@@ -34,10 +66,7 @@
   }
   authButton.onclick=async()=>{
     if(currentUser){await sb.auth.signOut();await refreshAuth();return toast('已退出登录');}
-    const email=prompt('输入邮箱接收 Supabase 登录链接：'); if(!email)return;
-    const nickname=prompt('设置球友昵称：')||'球友';
-    const {error}=await sb.auth.signInWithOtp({email,options:{data:{nickname}}});
-    if(error)toast(error.message);else toast('登录链接已发送，请查收邮箱');
+    showAuthStep('email');
   };
   document.querySelector('#publish').onclick=async()=>{
     if(!currentUser)return toast('先点右上角登录，再发起约球');
