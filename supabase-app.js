@@ -31,6 +31,8 @@
       const button=authShade.querySelector('[data-submit]');button.disabled=true;button.textContent=step==='signup'?'正在注册…':'正在登录…';
       const result=step==='signup'?await sb.auth.signUp({email:address,password,options:{data:{nickname:nick}}}):await sb.auth.signInWithPassword({email:address,password});
       if(result.error){errorBox.textContent=result.error.message;button.disabled=false;button.textContent=step==='signup'?'注册':'登录';return;}
+      if(step==='signup'&&!result.data.session){errorBox.textContent='注册请求已返回，但 Supabase 没有建立登录会话。这个邮箱可能已注册；请切换到“已有账号？去登录”试试，或换一个新邮箱。';button.disabled=false;button.textContent='注册';return;}
+      if(!result.data.session){errorBox.textContent='没有建立登录会话，请检查邮箱和密码后重试。';button.disabled=false;button.textContent=step==='signup'?'注册':'登录';return;}
       await refreshAuth();closeAuth();toast(step==='signup'?'注册并登录成功':'登录成功');await loadGames();
     });
     authShade.querySelector('#auth-email')?.focus();
