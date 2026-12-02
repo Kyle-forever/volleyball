@@ -16,31 +16,24 @@
   document.head.append(authStyles);
   let authShade=null;
   function closeAuth(){authShade?.remove();authShade=null;}
-  function showAuthStep(step,email='',nickname=''){
+  function showAuthStep(step='password'){
     closeAuth();
     authShade=document.createElement('div');authShade.className='auth-shade';
-    authShade.innerHTML=step==='email'?`<section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button class="auth-close" aria-label="关闭">×</button><h2 id="auth-title">邮箱登录</h2><p>输入邮箱，我们会发送 6 位验证码。无需打开邮件链接。</p><label>邮箱<input id="auth-email" type="email" autocomplete="email" placeholder="name@example.com" required></label><label>球友昵称<input id="auth-nickname" maxlength="24" autocomplete="nickname" placeholder="怎么称呼你"></label><p class="auth-error" aria-live="polite"></p><div class="auth-actions"><button class="btn" data-cancel>取消</button><button class="btn primary" data-send>发送验证码</button></div></section>`:`<section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button class="auth-close" aria-label="关闭">×</button><h2 id="auth-title">输入邮箱验证码</h2><p>验证码已发送到 <b>${email.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</b>。请查看收件箱或垃圾邮件。</p><label>6 位验证码<input id="auth-token" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456" required></label><p class="auth-error" aria-live="polite"></p><div class="auth-actions"><button class="btn" data-back>返回</button><button class="btn primary" data-verify>验证并登录</button></div></section>`;
+    authShade.innerHTML=`<section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button class="auth-close" aria-label="关闭">×</button><h2 id="auth-title">${step==='signup'?'创建账号':'账号登录'}</h2><p>使用邮箱和密码登录野球局。</p>${step==='signup'?'<label>球友昵称<input id="auth-nickname" maxlength="24" autocomplete="nickname" placeholder="怎么称呼你"></label>':''}<label>邮箱<input id="auth-email" type="email" autocomplete="email" placeholder="name@example.com" required></label><label>密码<input id="auth-password" type="password" autocomplete="${step==='signup'?'new-password':'current-password'}" minlength="6" placeholder="至少 6 位" required></label><p class="auth-error" aria-live="polite"></p><div class="auth-actions"><button class="btn" data-cancel>取消</button><button class="btn" data-mode>${step==='signup'?'已有账号？去登录':'注册新账号'}</button><button class="btn primary" data-submit>${step==='signup'?'注册':'登录'}</button></div></section>`;
     document.body.append(authShade);
     authShade.querySelector('.auth-close').onclick=closeAuth;
     authShade.querySelector('[data-cancel]')?.addEventListener('click',closeAuth);
-    authShade.querySelector('[data-back]')?.addEventListener('click',()=>showAuthStep('email',email,nickname));
-    authShade.querySelector('[data-send]')?.addEventListener('click',async()=>{
-      const address=authShade.querySelector('#auth-email').value.trim();const nick=authShade.querySelector('#auth-nickname').value.trim()||'球友';const errorBox=authShade.querySelector('.auth-error');
+    authShade.querySelector('[data-mode]')?.addEventListener('click',()=>showAuthStep(step==='signup'?'password':'signup'));
+    authShade.querySelector('[data-submit]')?.addEventListener('click',async()=>{
+      const address=authShade.querySelector('#auth-email').value.trim();const password=authShade.querySelector('#auth-password').value;const nick=authShade.querySelector('#auth-nickname')?.value.trim()||'球友';const errorBox=authShade.querySelector('.auth-error');
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)){errorBox.textContent='请输入有效的邮箱地址';return;}
-      const button=authShade.querySelector('[data-send]');button.disabled=true;button.textContent='正在发送…';
-      const {error}=await sb.auth.signInWithOtp({email:address,options:{data:{nickname:nick},shouldCreateUser:true}});
-      if(error){errorBox.textContent=error.message;button.disabled=false;button.textContent='重新发送验证码';return;}
-      showAuthStep('code',address,nick);
+      if(password.length<6){errorBox.textContent='密码至少需要 6 位';return;}
+      const button=authShade.querySelector('[data-submit]');button.disabled=true;button.textContent=step==='signup'?'正在注册…':'正在登录…';
+      const result=step==='signup'?await sb.auth.signUp({email:address,password,options:{data:{nickname:nick}}}):await sb.auth.signInWithPassword({email:address,password});
+      if(result.error){errorBox.textContent=result.error.message;button.disabled=false;button.textContent=step==='signup'?'注册':'登录';return;}
+      await refreshAuth();closeAuth();toast(step==='signup'?'注册并登录成功':'登录成功');await loadGames();
     });
-    authShade.querySelector('[data-verify]')?.addEventListener('click',async()=>{
-      const token=authShade.querySelector('#auth-token').value.trim();const errorBox=authShade.querySelector('.auth-error');
-      if(!/^\d{6,8}$/.test(token)){errorBox.textContent='请输入邮件中的验证码';return;}
-      const button=authShade.querySelector('[data-verify]');button.disabled=true;button.textContent='正在验证…';
-      const {error}=await sb.auth.verifyOtp({email,token,type:'email'});
-      if(error){errorBox.textContent=error.message;button.disabled=false;button.textContent='验证并登录';return;}
-      await refreshAuth();closeAuth();toast('登录成功');await loadGames();
-    });
-    const focus=authShade.querySelector(step==='email'?'#auth-email':'#auth-token');focus?.focus();
+    authShade.querySelector('#auth-email')?.focus();
   }
 
   async function loadGames() {
@@ -62,11 +55,11 @@
   }
   async function refreshAuth() {
     const {data}=await sb.auth.getUser(); currentUser=data.user;
-    authButton.textContent=currentUser?`退出 · ${(currentUser.user_metadata?.nickname||currentUser.email||'球友').slice(0,12)}`:'邮箱登录';
+    authButton.textContent=currentUser?`退出 · ${(currentUser.user_metadata?.nickname||currentUser.email||'球友').slice(0,12)}`:'账号登录';
   }
   authButton.onclick=async()=>{
     if(currentUser){await sb.auth.signOut();await refreshAuth();return toast('已退出登录');}
-    showAuthStep('email');
+    showAuthStep('password');
   };
   document.querySelector('#publish').onclick=async()=>{
     if(!currentUser)return toast('先点右上角登录，再发起约球');
@@ -82,6 +75,6 @@
     if(joinError)toast('球局创建成功，但主办人报名失败：'+joinError.message);else toast('球局已发布');
     document.querySelector('#back').style.display='none'; await loadGames();
   };
-  sb.auth.onAuthStateChange(async(_event,session)=>{currentUser=session?.user||null;authButton.textContent=currentUser?'退出登录':'邮箱登录';if(currentUser){try{await ensureProfile();}catch(e){console.warn(e);}}});
+  sb.auth.onAuthStateChange(async(_event,session)=>{currentUser=session?.user||null;authButton.textContent=currentUser?'退出登录':'账号登录';if(currentUser){try{await ensureProfile();}catch(e){console.warn(e);}}});
   refreshAuth().then(loadGames).catch(e=>toast('连接 Supabase 失败：'+e.message));
 })();
