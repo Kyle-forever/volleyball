@@ -78,5 +78,15 @@
     document.querySelector('#back').style.display='none'; await loadGames();
   };
   sb.auth.onAuthStateChange(async(_event,session)=>{currentUser=session?.user||null;authButton.textContent=currentUser?'退出登录':'账号登录';if(currentUser){try{await ensureProfile();}catch(e){console.warn(e);}}});
+  let refreshTimer;
+  const liveChannel=sb.channel('public-games-live')
+    .on('postgres_changes',{event:'*',schema:'public',table:'games'},()=>{
+      clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>loadGames(),250);
+    })
+    .on('postgres_changes',{event:'*',schema:'public',table:'registrations'},()=>{
+      clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>loadGames(),250);
+    })
+    .subscribe((status)=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')console.warn('球局实时订阅未连接；可刷新页面重试');});
+  window.addEventListener('beforeunload',()=>{clearTimeout(refreshTimer);sb.removeChannel(liveChannel);});
   refreshAuth().then(loadGames).catch(e=>toast('连接 Supabase 失败：'+e.message));
 })();
