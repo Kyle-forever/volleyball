@@ -1,0 +1,175 @@
+# 野球局 · 校园排球组局助手
+
+把一句约球想法，变成一场打得成的球。
+
+野球局面向校园室外排球野球：组织者说一句“周五晚想约 18 个人，新手多，最好同时开两场”，系统结合**球局时段的风况**、**场地数量**、**人数与位置偏好**，生成一份可检查、可修改、可执行的组局方案；球友报名、退出、天气变化后，方案会重新计算并告诉你“变了什么”。
+
+> 赛题方向：第二十届全国大学生软件创新大赛 · 赛题 2「AI 融入日常」——多人协作、偏好汇总、候选方案、可调整。
+
+## 它解决什么问题
+
+- 群里接龙 60 条消息，还是没定下来几点、几块场、谁跟谁一队；
+- 到了场才发现风太大，高球全飘，白跑一趟；
+- 18 个人站在场边，组织者凭感觉分队，打完有人一局没上。
+
+野球局把这三件事变成一条链路：**说需求 → 看风况 → 出方案 → 发布报名 → 变化重算 → 到场执行**。
+
+## 核心能力
+
+| 能力         | 说明                                                                     | 代码位置                                     |
+| ------------ | ------------------------------------------------------------------------ | -------------------------------------------- |
+| 自然语言组局 | 一句话解析成结构化草稿；LLM 不可用时自动回退本地解析                     | `src/domain/intent.ts`、`src/data/intent.ts` |
+| 风况时段决策 | 按球局开始时间取预报窗口，给出“适合开局 / 谨慎确认 / 建议改期”和触发原因 | `src/domain/weather.ts`                      |
+| 可解释分队   | 先按实力蛇形均衡，再做位置修复与局部搜索；输出每队角色分布与平均经验     | `src/domain/plan.ts`                         |
+| 轮换安排     | 圆桌轮转算法生成每局对局与轮休，保证上场次数均衡                         | `src/domain/plan.ts`                         |
+| 方案 diff    | 人数/报名变化后展示“变了什么”，由组织者决定是否接受                      | `src/domain/diff.ts`                         |
+| 发布与报名   | Supabase 认证 + RLS + 容量安全 RPC；断网时切换本地演示存储               | `src/data/games.ts`、`supabase/schema.sql`   |
+
+## 快速开始
+
+```bash
+pnpm install
+pnpm dev
+```
+
+打开终端提示的地址（默认 `http://localhost:5173/volleyball/`）。不配置任何环境变量也能运行：
+
+- 球局数据优先走仓库内置的公开 Supabase；接口不可用时自动切到本地演示数据；
+- 意图解析未配置 LLM 时使用本地规则解析，保证断网也能演示。
+
+## 脚本
+
+| 命令                                | 作用                                   |
+| ----------------------------------- | -------------------------------------- |
+| `pnpm dev`                          | 本地开发                               |
+| `pnpm build`                        | 类型检查 + 生产构建（输出 `dist/`）    |
+| `pnpm preview`                      | 预览构建产物                           |
+| `pnpm typecheck`                    | `tsc --noEmit`                         |
+| `pnpm lint`                         | ESLint                                 |
+| `pnpm test`                         | Vitest（领域层 + 首屏渲染 smoke test） |
+| `pnpm format` / `pnpm format:write` | Prettier 检查 / 格式化                 |
+
+## 环境变量
+
+复制 `.env.example` 为 `.env.local`：
+
+| 变量                                           | 说明                                                                |
+| ---------------------------------------------- | ------------------------------------------------------------------- |
+| `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` | 自建 Supabase 时覆盖；anon/publishable key 可以公开，安全边界在 RLS |
+| `VITE_INTENT_ENDPOINT`                         | Edge Function 地址；配置后启用 LLM 解析，留空走本地解析             |
+| `VITE_WEATHER_LAT` / `VITE_WEATHER_LON`        | 球场坐标，默认是校园室外球场的大致位置                              |
+
+LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不进入前端、不进仓库。
+
+## 架构
+
+```text
+┌──────────────────────── 浏览器（React + TypeScript） ────────────────────────┐
+│  组件层 components/  —— 只负责展示与交互                                     │
+│  领域层 domain/      —— 纯函数：草稿、天气决策、分队求解、diff、意图解析      │
+│  数据层 data/        —— Supabase / Open-Meteo / Edge Function / 本地兜底      │
+└───────────────┬───────────────────────────────┬──────────────────────────────┘
+                │                               │
+        Supabase（Auth + Postgres + RLS    Open-Meteo（风/阵风/降雨）
+        + Realtime + Edge Function）
+                │
+        Edge Function「parse-intent」→ LLM（JSON 输出，白名单校验后返回）
+```
+
+领域层不依赖 React、不依赖网络，因此可以被单元测试直接覆盖——这是“技术深度”和“可维护性”的基础。
+
+## 关键设计
+
+### 1. 单一 Draft 数据流
+
+方案卡、发布按钮、重规划读的是同一个 `Draft` 对象，不再各自读 DOM：
+
+```text
+自然语言 → DraftPatch(LLM/本地) → Draft(用户可改) → Plan(求解器)
+        → 发布(落库) → 报名(Realtime) → 重规划(diff) → 用户接受/忽略
+```
+
+### 2. LLM 与规则的分工
+
+- **LLM**：理解自然语言、生成“我理解到的需求”、给出需要确认的点；
+- **规则/求解器**：人数、场地容量、位置均衡、风况阈值——全部是确定性代码；
+- **校验**：LLM 返回的字段先过白名单（`src/data/intent.ts` 的 `sanitizePatch`），非法字段直接丢弃；
+- **兜底**：超时、报错、未配置时回退本地解析，页面不白屏。
+
+这条链路让“AI 贡献”可解释，也避免模型编造一个不可执行的方案。
+
+### 3. 天气按球局时段取窗
+
+不是“当前 + 2 小时”，而是取 `[开始时间所在小时, 结束时间]` 的预报样本，展示风速、阵风、降雨的最大值和时段；风况不合适时给出 48 小时内的两个改期候选。阈值集中在 `WEATHER_THRESHOLDS`，便于用真实球局数据校准。
+
+### 4. 可解释分队与轮换
+
+- 赛制选择：枚举队数 × 每队人数，按空位、轮休比例、与理想队型的偏差打分；
+- 分队：按实力蛇形分配保证均衡，再用位置修复与局部搜索（固定随机种子，结果可复现）；
+- 输出：每队角色分布、平均经验、约束满足情况、与备选赛制的对比、每局轮换表。
+
+## 数据模型
+
+`supabase/schema.sql`：
+
+- `profiles`：昵称、位置偏好、水平；
+- `games`：标题、开始时间、场地、人数上限、状态；
+- `registrations`：报名关系，主键 `(game_id, player_id)`；
+- `join_game()`：`select ... for update` 锁行，保证并发报名不超员。
+
+## 测试与质量
+
+- 17 个测试：分队不变量、轮换结构、天气阈值、意图解析、方案 diff、首屏渲染；
+- `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
+- 领域层为纯函数，新增规则先写测试再接 UI。
+
+测试计划见 [docs/test-plan.md](docs/test-plan.md)。
+
+## 部署
+
+1. **前端（GitHub Pages）**：推送到 `main` 后由 `.github/workflows/deploy.yml` 自动构建发布。
+   - 首次需要在仓库 Settings → Pages → Source 选择 **GitHub Actions**。
+   - 若改用自定义域名，修改 `vite.config.ts` 的 `base`。
+2. **数据库**：在 Supabase SQL Editor 执行 `supabase/schema.sql`。
+3. **LLM（可选）**：
+
+   ```bash
+   supabase functions deploy parse-intent --no-verify-jwt
+   supabase secrets set LLM_BASE_URL=https://api.deepseek.com/v1 LLM_API_KEY=sk-xxx LLM_MODEL=deepseek-chat
+   ```
+
+   然后把函数地址填到 `VITE_INTENT_ENDPOINT`。
+
+## 目录结构
+
+```text
+src/
+  components/   展示组件（Header / WeatherCard / GameList / Planner / PlanView / AuthModal）
+  domain/       纯函数领域层（types / draft / plan / weather / intent / diff）+ 测试
+  data/         Supabase、Open-Meteo、意图解析适配与本地兜底
+  App.tsx       状态编排：草稿、方案、天气、球局、登录
+supabase/
+  schema.sql
+  functions/parse-intent/index.ts
+docs/           架构、ADR、测试计划、AI 使用记录
+```
+
+## 设计取舍
+
+- **为什么是 React + TypeScript**：组件化便于讲清“方案卡”这类复合界面；类型让领域模型可被静态检查。见 [ADR-0001](docs/adr/0001-react-vite-typescript.md)。
+- **为什么领域层不依赖框架**：分队、天气、diff 是纯函数，可测试、可复用到小程序或 Android 壳。见 [ADR-0002](docs/adr/0002-pure-domain-layer.md)。
+- **为什么 LLM 只做“理解 + 措辞”**：硬约束交给规则，避免不可执行方案。见 [ADR-0003](docs/adr/0003-llm-with-rule-validation.md)。
+
+## Roadmap
+
+- [ ] 报名变化后的服务端重规划与方案版本入库；
+- [ ] Android 壳（Capacitor）+ 系统日历 / 本地通知；
+- [ ] NFC 碰一碰签到、OPPO 健康服务（授权后可关闭）；
+- [ ] 真实球局数据回流，校准风况阈值与分队权重。
+
+## 合规说明
+
+- 仓库与界面不包含学校名称、成员姓名；
+- 演示数据与真实数据在 UI 中区分标注；
+- 天气数据来自 Open-Meteo，球局数据来自 Supabase；
+- AI 建议均可修改、可忽略，发布等敏感操作由用户明确确认。

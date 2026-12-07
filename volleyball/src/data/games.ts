@@ -1,0 +1,363 @@
+﻿import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import { toLocalInput } from '../domain/draft';
+import { COURTS, COURT_LABELS, type CourtId, type Draft, type PositionId } from '../domain/types';
+import { CLOUD_ENABLED, SUPABASE_KEY, SUPABASE_URL } from './config';
+
+export const supabase: SupabaseClient | null = CLOUD_ENABLED ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+export type DataMode = 'cloud' | 'demo';
+
+export interface GameRegistration {
+  playerId: string;
+  name: string;
+  position: PositionId | null;
+}
+
+export interface Game {
+  id: string;
+  title: string;
+  startsAt: string;
+  court: CourtId;
+  maxPlayers: number;
+  status: string;
+  hostId: string | null;
+  registrations: GameRegistration[];
+}
+
+export interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+}
+
+interface RawRegistration {
+  player_id: string;
+  preferred_position: string | null;
+  profiles: { nickname: string } | { nickname: string }[] | null;
+}
+
+interface RawGame {
+  id: string;
+  title: string;
+  starts_at: string;
+  court: string;
+  max_players: number;
+  status: string;
+  host_id: string | null;
+  registrations: RawRegistration[] | null;
+}
+
+const POSITION_SET = new Set<PositionId>(['setter', 'outside', 'middle', 'opposite', 'libero', 'flexible']);
+const DEMO_STORAGE_KEY = 'yqj-demo-games-v1';
+
+let mode: DataMode = supabase ? 'cloud' : 'demo';
+
+export function dataMode(): DataMode {
+  return mode;
+}
+
+/** 云端不可用时整体降级到本地存储，保证断网也能发布/报名/演示。 */
+function isLocalMode(): boolean {
+  return !supabase || mode === 'demo';
+}
+
+function courtFromLabel(label: string): CourtId {
+  const found = COURTS.find((court) => court.label === label);
+  return found?.id ?? 'west';
+}
+
+function toLocalISO(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : toLocalInput(date);
+}
+
+function readDemoGames(): Game[] {
+  try {
+    const raw = localStorage.getItem(DEMO_STORAGE_KEY);
+    if (!raw) return seedDemoGames();
+    const parsed = JSON.parse(raw) as Game[];
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : seedDemoGames();
+  } catch {
+    return seedDemoGames();
+  }
+}
+
+function writeDemoGames(games: Game[]): void {
+  try {
+    localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(games));
+  } catch {
+    /* 本地存储不可用时只影响刷新后的记忆，不影响当前会话 */
+  }
+}
+
+function seedDemoGames(): Game[] {
+  const base = new Date();
+  base.setMinutes(0, 0, 0);
+  // 晚上 8 点后打开演示，自动把示例球局挪到明天，避免一进来全是“已结束”。
+  if (base.getHours() >= 20) base.setDate(base.getDate() + 1);
+  const at = (hour: number, minute: number) => {
+    const date = new Date(base);
+    date.setHours(hour, minute, 0, 0);
+    return toLocalInput(date);
+  };
+  return [
+    {
+      id: 'demo-west',
+      title: '下班来打两局',
+      startsAt: at(19, 30),
+      court: 'west',
+      maxPlayers: 8,
+      status: 'open',
+      hostId: null,
+      registrations: [
+        { playerId: 'd1', name: '阿泽', position: 'setter' },
+        { playerId: 'd2', name: '小林', position: 'outside' },
+        { playerId: 'd3', name: 'Mia', position: 'middle' },
+        { playerId: 'd4', name: '周周', position: 'flexible' },
+      ],
+    },
+    {
+      id: 'demo-middle',
+      title: '缺个二传，来不？',
+      startsAt: at(20, 0),
+      court: 'middle',
+      maxPlayers: 12,
+      status: 'open',
+      hostId: null,
+      registrations: [
+        { playerId: 'd5', name: '林一', position: 'outside' },
+        { playerId: 'd6', name: 'K', position: 'outside' },
+        { playerId: 'd7', name: '陈默', position: 'libero' },
+        { playerId: 'd8', name: '大壮', position: 'middle' },
+        { playerId: 'd9', name: '小满', position: 'flexible' },
+      ],
+    },
+    {
+      id: 'demo-east',
+      title: '零基础也欢迎',
+      startsAt: at(20, 30),
+      court: 'east',
+      maxPlayers: 10,
+      status: 'open',
+      hostId: null,
+      registrations: [
+        { playerId: 'd10', name: '雨桐', position: 'flexible' },
+        { playerId: 'd11', name: '阿七', position: 'outside' },
+      ],
+    },
+  ];
+}
+
+function mapGame(row: RawGame): Game {
+  const registrations = (row.registrations ?? []).map((item) => {
+    const profile = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles;
+    const position =
+      item.preferred_position && POSITION_SET.has(item.preferred_position as PositionId)
+        ? (item.preferred_position as PositionId)
+        : null;
+    return {
+      playerId: item.player_id,
+      name: profile?.nickname ?? '球友',
+      position,
+    };
+  });
+  return {
+    id: row.id,
+    title: row.title,
+    startsAt: toLocalISO(row.starts_at),
+    court: courtFromLabel(row.court),
+    maxPlayers: row.max_players,
+    status: row.status,
+    hostId: row.host_id,
+    registrations,
+  };
+}
+
+export async function listGames(): Promise<Game[]> {
+  if (!supabase) {
+    mode = 'demo';
+    return readDemoGames();
+  }
+  const { data, error } = await supabase
+    .from('games')
+    .select(
+      'id,title,starts_at,court,max_players,status,host_id,registrations(player_id,preferred_position,profiles(nickname))',
+    )
+    .neq('status', 'cancelled')
+    .gte('starts_at', new Date(Date.now() - 3_600_000).toISOString())
+    .order('starts_at');
+  if (error) {
+    mode = 'demo';
+    return readDemoGames();
+  }
+  mode = 'cloud';
+  return ((data as unknown as RawGame[]) ?? []).map(mapGame);
+}
+
+async function ensureProfile(user: User): Promise<void> {
+  if (!supabase) return;
+  const nickname =
+    (user.user_metadata as { nickname?: string } | null)?.nickname ?? user.email?.split('@')[0] ?? '球友';
+  const { error } = await supabase.from('profiles').upsert({ id: user.id, nickname }, { onConflict: 'id' });
+  if (error) throw new Error(error.message);
+}
+
+export async function createGame(draft: Draft, hostName?: string): Promise<string> {
+  if (isLocalMode()) {
+    const games = readDemoGames();
+    const id = `local-${Date.now()}`;
+    const game: Game = {
+      id,
+      title: draft.title,
+      startsAt: draft.startsAt,
+      court: draft.courtIds[0] ?? 'west',
+      maxPlayers: draft.targetPlayers,
+      status: 'open',
+      hostId: 'demo-user',
+      registrations: [{ playerId: 'demo-user', name: hostName ?? '我', position: null }],
+    };
+    writeDemoGames([game, ...games]);
+    return id;
+  }
+  if (!supabase) throw new Error('云端未配置');
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData.user) throw new Error('请先登录再发布球局');
+  await ensureProfile(userData.user);
+  const { data, error } = await supabase
+    .from('games')
+    .insert({
+      host_id: userData.user.id,
+      title: draft.title,
+      starts_at: new Date(draft.startsAt).toISOString(),
+      court: COURT_LABELS[draft.courtIds[0] ?? 'west'],
+      max_players: draft.targetPlayers,
+    })
+    .select('id')
+    .single();
+  if (error || !data) throw new Error(error?.message ?? '创建失败');
+  const { error: joinError } = await supabase.rpc('join_game', {
+    p_game_id: data.id as string,
+    p_position: null,
+  });
+  if (joinError) throw new Error(`球局已创建，但自动报名失败：${joinError.message}`);
+  return data.id as string;
+}
+
+export async function joinGame(gameId: string, user: SessionUser | null): Promise<void> {
+  if (isLocalMode()) {
+    const games = readDemoGames();
+    const target = games.find((game) => game.id === gameId);
+    if (!target) throw new Error('球局不存在');
+    if (target.registrations.length >= target.maxPlayers) throw new Error('球局已满');
+    if (user && target.registrations.some((item) => item.playerId === user.id)) throw new Error('你已经报名了');
+    target.registrations.push({
+      playerId: user?.id ?? `guest-${Date.now()}`,
+      name: user?.name ?? '我',
+      position: null,
+    });
+    writeDemoGames(games);
+    return;
+  }
+  if (!supabase) throw new Error('云端未配置');
+  const { error } = await supabase.rpc('join_game', { p_game_id: gameId, p_position: null });
+  if (error) throw new Error(error.message.includes('已满') ? '球局已满' : error.message);
+}
+
+export async function getSessionUser(): Promise<SessionUser | null> {
+  if (isLocalMode()) {
+    const raw = localStorage.getItem('yqj-demo-user');
+    return raw ? (JSON.parse(raw) as SessionUser) : null;
+  }
+  if (!supabase) return null;
+  try {
+    const { data } = await supabase.auth.getUser();
+    const user = data.user;
+    if (!user) return null;
+    return {
+      id: user.id,
+      email: user.email ?? '',
+      name: (user.user_metadata as { nickname?: string } | null)?.nickname ?? user.email?.split('@')[0] ?? '球友',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function signIn(email: string, password: string): Promise<void> {
+  if (isLocalMode()) {
+    localStorage.setItem(
+      'yqj-demo-user',
+      JSON.stringify({ id: 'demo-user', email, name: email.split('@')[0] ?? '我' }),
+    );
+    return;
+  }
+  if (!supabase) throw new Error('云端未配置');
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw new Error(error.message);
+}
+
+export async function signUp(email: string, password: string, nickname: string): Promise<void> {
+  if (isLocalMode()) {
+    localStorage.setItem('yqj-demo-user', JSON.stringify({ id: 'demo-user', email, name: nickname || '我' }));
+    return;
+  }
+  if (!supabase) throw new Error('云端未配置');
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { data: { nickname } },
+  });
+  if (error) throw new Error(error.message);
+  if (!data.session) throw new Error('注册成功但未建立会话，请确认邮箱后重试或直接登录');
+}
+
+export async function signOut(): Promise<void> {
+  if (isLocalMode()) {
+    localStorage.removeItem('yqj-demo-user');
+    return;
+  }
+  if (!supabase) return;
+  await supabase.auth.signOut();
+}
+
+export function onAuthChange(onChange: (user: SessionUser | null) => void): () => void {
+  if (!supabase) return () => undefined;
+  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    const user = session?.user;
+    onChange(
+      user
+        ? {
+            id: user.id,
+            email: user.email ?? '',
+            name: (user.user_metadata as { nickname?: string } | null)?.nickname ?? user.email?.split('@')[0] ?? '球友',
+          }
+        : null,
+    );
+  });
+  return () => data.subscription.unsubscribe();
+}
+
+/** 订阅球局变化：云端走 Realtime，演示模式走 storage 事件。 */
+export function subscribeGames(onChange: () => void): () => void {
+  if (!supabase) {
+    const handler = (event: StorageEvent) => {
+      if (event.key === DEMO_STORAGE_KEY) onChange();
+    };
+    window.addEventListener('storage', handler);
+    return () => window.removeEventListener('storage', handler);
+  }
+  let timer: number | undefined;
+  const debounced = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(onChange, 250);
+  };
+  const channel = supabase
+    .channel('public-games-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'games' }, debounced)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'registrations' }, debounced)
+    .subscribe();
+  return () => {
+    window.clearTimeout(timer);
+    void supabase.removeChannel(channel);
+  };
+}
