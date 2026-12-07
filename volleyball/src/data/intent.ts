@@ -1,6 +1,7 @@
 import { COURTS, type CourtId, type Draft } from '../domain/types';
 import { parseIntentLocal, type IntentResult } from '../domain/intent';
-import { INTENT_ENDPOINT } from './config';
+import { INTENT_ENDPOINT, SUPABASE_KEY } from './config';
+import { supabase } from './games';
 
 interface RemoteIntent {
   patch?: unknown;
@@ -16,7 +17,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** LLM 的输出必须过这一层白名单，非法字段直接丢弃，避免脏数据进求解器。 */
-function sanitizePatch(raw: unknown): Partial<Draft> {
+function sanitizePatch(raw: unknown, now = new Date()): Partial<Draft> {
   if (!isRecord(raw)) return {};
   const patch: Partial<Draft> = {};
   for (const [key, value] of Object.entries(raw)) {
@@ -26,23 +27,24 @@ function sanitizePatch(raw: unknown): Partial<Draft> {
       if (title.length >= 2) patch.title = title;
     }
     if (key === 'startsAt' && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
-      patch.startsAt = value;
+      const date = new Date(value);
+      if (Number.isFinite(date.getTime()) && date > now) patch.startsAt = value;
     }
     if (key === 'durationMin' && typeof value === 'number' && Number.isFinite(value)) {
-      patch.durationMin = Math.round(value);
+      patch.durationMin = Math.max(60, Math.min(180, Math.round(value)));
     }
     if (key === 'targetPlayers' && typeof value === 'number' && Number.isFinite(value)) {
-      patch.targetPlayers = Math.round(value);
+      patch.targetPlayers = Math.max(4, Math.min(36, Math.round(value)));
     }
     if (key === 'courtIds' && Array.isArray(value)) {
-      const ids = value.filter((item): item is CourtId => COURTS.some((court) => court.id === item));
+      const ids = [...new Set(value.filter((item): item is CourtId => COURTS.some((court) => court.id === item)))].slice(0, 3);
       if (ids.length > 0) patch.courtIds = ids;
     }
     if (key === 'skillMix' && isRecord(value)) {
       const mix = {
-        newbie: Number(value.newbie ?? 0),
-        casual: Number(value.casual ?? 0),
-        advanced: Number(value.advanced ?? 0),
+        newbie: Math.min(36, Math.max(0, Number(value.newbie ?? 0))),
+        casual: Math.min(36, Math.max(0, Number(value.casual ?? 0))),
+        advanced: Math.min(36, Math.max(0, Number(value.advanced ?? 0))),
       };
       if (Object.values(mix).every((item) => Number.isFinite(item) && item >= 0)) patch.skillMix = mix;
     }
@@ -60,20 +62,29 @@ function toStringList(value: unknown): string[] {
  */
 export async function parseIntent(text: string, now = new Date()): Promise<IntentResult> {
   const local = parseIntentLocal(text, now);
-  if (!INTENT_ENDPOINT) return local;
+  if (!INTENT_ENDPOINT || !supabase) return local;
 
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 8000);
   try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const accessToken = sessionData.session?.access_token;
+    if (!accessToken) {
+      return { ...local, uncertainty: [...local.uncertainty, '登录后可调用大模型；当前使用本地解析'] };
+    }
     const response = await fetch(INTENT_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${accessToken}`,
+      },
       body: JSON.stringify({ text, now: now.toISOString() }),
       signal: controller.signal,
     });
     if (!response.ok) throw new Error(`意图服务返回 ${response.status}`);
     const payload = (await response.json()) as RemoteIntent;
-    const patch = sanitizePatch(payload.patch);
+    const patch = sanitizePatch(payload.patch ?? payload, now);
     if (Object.keys(patch).length === 0) throw new Error('意图服务没有返回可用字段');
     const confidence = typeof payload.confidence === 'number' ? Math.min(1, Math.max(0, payload.confidence)) : 0.7;
     return {
@@ -92,3 +103,4 @@ export async function parseIntent(text: string, now = new Date()): Promise<Inten
     window.clearTimeout(timer);
   }
 }
+
