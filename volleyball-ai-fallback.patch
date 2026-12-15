@@ -1,0 +1,209 @@
+diff --git a/volleyball/src/components/GameFeasibility.tsx b/volleyball/src/components/GameFeasibility.tsx
+index aeb8cba..1e148d7 100644
+--- a/volleyball/src/components/GameFeasibility.tsx
++++ b/volleyball/src/components/GameFeasibility.tsx
+@@ -1,9 +1,9 @@
+ import { useState } from 'react';
+-import { explainFeasibility } from '../data/feasibility';
++import { explainFeasibility, type FeasibilityExplanation } from '../data/feasibility';
+ import type { FeasibilityEstimate } from '../domain/feasibility';
+ 
+ export function GameFeasibility({ estimate, signedIn }: { estimate: FeasibilityEstimate; signedIn: boolean }) {
+-  const [analysis, setAnalysis] = useState<{ snapshot: string; message: string } | null>(null);
++  const [analysis, setAnalysis] = useState<{ snapshot: string; result: FeasibilityExplanation } | null>(null);
+   const [busy, setBusy] = useState(false);
+   const snapshot = JSON.stringify(estimate);
+   const { positions, weather } = estimate;
+@@ -18,9 +18,7 @@ export function GameFeasibility({ estimate, signedIn }: { estimate: FeasibilityE
+   async function analyze() {
+     setBusy(true);
+     try {
+-      setAnalysis({ snapshot, message: await explainFeasibility(estimate) });
+-    } catch (error) {
+-      setAnalysis({ snapshot, message: error instanceof Error ? error.message : 'AI 分析暂不可用。' });
++      setAnalysis({ snapshot, result: await explainFeasibility(estimate) });
+     } finally {
+       setBusy(false);
+     }
+@@ -63,7 +61,12 @@ export function GameFeasibility({ estimate, signedIn }: { estimate: FeasibilityE
+         <button type="button" className="btn" disabled={busy || !signedIn} onClick={() => void analyze()}>
+           {busy ? '正在分析…' : signedIn ? '让 AI 分析' : '登录后可用 AI 分析'}
+         </button>
+-        {analysis?.snapshot === snapshot && <p aria-live="polite">{analysis.message}</p>}
++        {analysis?.snapshot === snapshot && (
++          <p aria-live="polite">
++            {analysis.result.source === 'rules' && <strong>AI 暂不可用，以下是规则建议：</strong>}
++            {analysis.result.message}
++          </p>
++        )}
+       </div>
+     </section>
+   );
+diff --git a/volleyball/src/data/feasibility.test.ts b/volleyball/src/data/feasibility.test.ts
+new file mode 100644
+index 0000000..34cae04
+--- /dev/null
++++ b/volleyball/src/data/feasibility.test.ts
+@@ -0,0 +1,72 @@
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import type { FeasibilityEstimate } from '../domain/feasibility';
++import { explainFeasibility } from './feasibility';
++
++vi.mock('./config', () => ({
++  INTENT_ENDPOINT: 'https://example.test/functions/v1/parse-intent',
++  SUPABASE_KEY: 'test-publishable-key',
++}));
++
++const getSession = vi.hoisted(() => vi.fn());
++vi.mock('./games', () => ({ supabase: { auth: { getSession } } }));
++
++const estimate: FeasibilityEstimate = {
++  sport: 'volleyball',
++  percent: 30,
++  registered: 2,
++  target: 18,
++  missing: 16,
++  positions: { covered: 1, required: 5, gaps: [{ position: '二传', count: 1 }] },
++  weather: { status: 'good', wind: 5, gust: 11, rain: 0 },
++};
++
++function mockFetch() {
++  getSession.mockResolvedValue({ data: { session: { access_token: 'test-session' } } });
++  const request = vi.fn<typeof fetch>();
++  vi.stubGlobal('fetch', request);
++  return request;
++}
++
++afterEach(() => {
++  vi.unstubAllGlobals();
++  getSession.mockReset();
++});
++
++describe('成局分析', () => {
++  it('模型正常时返回 AI 说明并带登录凭证', async () => {
++    const request = mockFetch();
++    request.mockResolvedValue(Response.json({ explanation: '  可以先邀请更多球友。  ' }));
++    expect(await explainFeasibility(estimate)).toEqual({ source: 'ai', message: '可以先邀请更多球友。' });
++    expect(request).toHaveBeenCalledWith(
++      expect.any(String),
++      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer test-session' }) }),
++    );
++  });
++
++  it.each([
++    ['断网', () => Promise.reject(new TypeError('NetworkError when attempting to fetch resource.'))],
++    ['超时', () => Promise.reject(new DOMException('Timed out', 'TimeoutError'))],
++    ['函数未部署', () => Promise.resolve(new Response(null, { status: 404 }))],
++    ['空说明', () => Promise.resolve(Response.json({ explanation: ' ' }))],
++    ['非 JSON', () => Promise.resolve(new Response('not json'))],
++  ] as const)('%s时返回带来源的实际缺口建议', async (_reason, response) => {
++    mockFetch().mockImplementation(response);
++    expect(await explainFeasibility(estimate)).toEqual({
++      source: 'rules',
++      message: '离目标人数还差 16 人。补人时可优先考虑这些位置：二传 1 人。',
++    });
++  });
++
++  it('没有有效登录时不发送请求', async () => {
++    const request = mockFetch();
++    getSession.mockResolvedValue({ data: { session: null } });
++    expect((await explainFeasibility(estimate)).source).toBe('rules');
++    expect(request).not.toHaveBeenCalled();
++  });
++
++  it('恶劣天气优先提示改期或换场地', async () => {
++    mockFetch().mockResolvedValue(new Response(null, { status: 404 }));
++    const result = await explainFeasibility({ ...estimate, weather: { ...estimate.weather, status: 'reschedule' } });
++    expect(result).toEqual({ source: 'rules', message: '当前室外天气不适合开局，建议改期或换到室内场地。' });
++  });
++});
+diff --git a/volleyball/src/data/feasibility.ts b/volleyball/src/data/feasibility.ts
+index 76d73f9..3ad014f 100644
+--- a/volleyball/src/data/feasibility.ts
++++ b/volleyball/src/data/feasibility.ts
+@@ -1,27 +1,36 @@
+-import type { FeasibilityEstimate } from '../domain/feasibility';
++import { explainFeasibilityLocally, type FeasibilityEstimate } from '../domain/feasibility';
+ import { INTENT_ENDPOINT, SUPABASE_KEY } from './config';
+ import { supabase } from './games';
+ 
+-export async function explainFeasibility(estimate: FeasibilityEstimate): Promise<string> {
+-  if (!supabase || !INTENT_ENDPOINT) throw new Error('AI 分析暂不可用。');
+-  const { data } = await supabase.auth.getSession();
+-  const token = data.session?.access_token;
+-  if (!token) throw new Error('登录后可以生成 AI 说明。');
++export interface FeasibilityExplanation {
++  source: 'ai' | 'rules';
++  message: string;
++}
++
++export async function explainFeasibility(estimate: FeasibilityEstimate): Promise<FeasibilityExplanation> {
++  const fallback = (): FeasibilityExplanation => ({ source: 'rules', message: explainFeasibilityLocally(estimate) });
++  if (!supabase || !INTENT_ENDPOINT) return fallback();
++
++  try {
++    const { data } = await supabase.auth.getSession();
++    const token = data.session?.access_token;
++    if (!token) return fallback();
+ 
+-  const response = await fetch(INTENT_ENDPOINT, {
+-    method: 'POST',
+-    signal: AbortSignal.timeout(16000),
+-    headers: {
+-      'Content-Type': 'application/json',
+-      apikey: SUPABASE_KEY,
+-      Authorization: 'Bearer ' + token,
+-    },
+-    body: JSON.stringify({ task: 'feasibility', metrics: estimate }),
+-  });
+-  if (!response.ok) throw new Error('AI 暂时没能生成说明。');
+-  const result: { explanation?: unknown } = await response.json();
+-  if (typeof result.explanation !== 'string' || !result.explanation.trim()) {
+-    throw new Error('AI 暂时没能生成说明。');
++    const response = await fetch(INTENT_ENDPOINT, {
++      method: 'POST',
++      signal: AbortSignal.timeout(16000),
++      headers: {
++        'Content-Type': 'application/json',
++        apikey: SUPABASE_KEY,
++        Authorization: 'Bearer ' + token,
++      },
++      body: JSON.stringify({ task: 'feasibility', metrics: estimate }),
++    });
++    if (!response.ok) return fallback();
++    const result: { explanation?: unknown } | null = await response.json();
++    const message = typeof result?.explanation === 'string' ? result.explanation.trim().slice(0, 320) : '';
++    return message ? { source: 'ai', message } : fallback();
++  } catch {
++    return fallback();
+   }
+-  return result.explanation.trim().slice(0, 320);
+ }
+diff --git a/volleyball/src/domain/feasibility.ts b/volleyball/src/domain/feasibility.ts
+index 739ab2e..09968b2 100644
+--- a/volleyball/src/domain/feasibility.ts
++++ b/volleyball/src/domain/feasibility.ts
+@@ -68,3 +68,23 @@ export function estimateFeasibility({ sport, target, registrations, indoor, weat
+ }
+ 
+ export type FeasibilityEstimate = ReturnType<typeof estimateFeasibility>;
++
++/** 在云端不可用时，直接基于页面上已有的指标给出建议。 */
++export function explainFeasibilityLocally({ missing, positions, weather }: FeasibilityEstimate): string {
++  if (weather.status === 'reschedule') return '当前室外天气不适合开局，建议改期或换到室内场地。';
++
++  if (missing > 0) {
++    const gaps = positions?.gaps.map(({ position, count }) => `${position} ${count} 人`).join('、');
++    return `离目标人数还差 ${missing} 人。${gaps ? `补人时可优先考虑这些位置：${gaps}。` : '建议继续邀请球友。'}`;
++  }
++
++  if (positions?.gaps.length) {
++    const gaps = positions.gaps.map(({ position, count }) => `${position} ${count} 人`).join('、');
++    return `报名人数已齐，但仍有参考位置缺口：${gaps}。建议开打前协调位置分工。`;
++  }
++
++  if (weather.status === 'caution' || weather.status === '无预报') {
++    return '报名人数已齐，建议出发前再确认室外天气。';
++  }
++  return '报名人数已齐，建议开打前确认球友到场和场地可用。';
++}
