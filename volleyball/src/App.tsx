@@ -3,6 +3,7 @@ import { AuthModal } from './components/AuthModal';
 import { GameList } from './components/GameList';
 import { Header } from './components/Header';
 import { Planner } from './components/Planner';
+import { SessionRunner } from './components/SessionRunner';
 import { hasSeenSplash, Splash } from './components/Splash';
 import { Toast } from './components/Toast';
 import { WeatherCard } from './components/WeatherCard';
@@ -23,19 +24,18 @@ import {
   type SessionUser,
 } from './data/games';
 import { manageGame, type GameManagementAction } from './data/gameManagement';
+import { getCurrentCoords } from './data/geolocation';
 import { parseIntent } from './data/intent';
+import { clearSession, loadSession, saveSession } from './data/sessionStore';
 import { fetchForecast, type CurrentWeather } from './data/weather';
 import { createDefaultDraft, sportDefaults, validateDraft } from './domain/draft';
 import { diffPlans } from './domain/diff';
+import type { Coords } from './domain/geo';
 import { mergeIntent, type IntentResult } from './domain/intent';
 import { buildPlan, mergePlayers } from './domain/plan';
-import {
-  VOLLEYBALL_SIGNUP_POSITIONS,
-  type Draft,
-  type PlayerInput,
-  type Plan,
-  type PositionId,
-} from './domain/types';
+import { createSession, isPresent, startRound, type SessionState } from './domain/session';
+import { minPlayers } from './domain/sports';
+import { VOLLEYBALL_SIGNUP_POSITIONS, type Draft, type PlayerInput, type Plan, type PositionId } from './domain/types';
 import { assessWeather, findAlternativeWindows, sliceWindow, type HourlySeries } from './domain/weather';
 
 const GameChat = lazy(() => import('./components/GameChat'));
@@ -62,10 +62,13 @@ export default function App() {
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [baseline, setBaseline] = useState<Plan | null>(null);
+  const [session, setSession] = useState<SessionState | null>(null);
 
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [toast, setToast] = useState('');
+  const [coords, setCoords] = useState<Coords | null>(null);
+  const [locating, setLocating] = useState(false);
 
   const [series, setSeries] = useState<HourlySeries | null>(null);
   const [current, setCurrent] = useState<CurrentWeather | null>(null);
@@ -132,10 +135,11 @@ export default function App() {
     void loadWeather();
   }, [loadWeather]);
 
-  const activeGame = useMemo(
-    () => games.find((game) => game.id === activeGameId) ?? null,
-    [games, activeGameId],
-  );
+  useEffect(() => {
+    setSession(activeGameId ? loadSession(activeGameId) : null);
+  }, [activeGameId]);
+
+  const activeGame = useMemo(() => games.find((game) => game.id === activeGameId) ?? null, [games, activeGameId]);
 
   const registeredPlayers = useMemo<PlayerInput[]>(() => {
     if (!activeGame) return [];
@@ -153,7 +157,19 @@ export default function App() {
   }, [activeGame]);
 
   const players = useMemo(() => mergePlayers(draft, registeredPlayers), [draft, registeredPlayers]);
-  const plan = useMemo(() => buildPlan({ draft, players }), [draft, players]);
+
+  /** 开打之后改为只按实际到场的人计算，签到点掉的人不再被估算球员补齐。 */
+  const executionStarted = session !== null && session.status !== 'checkin';
+  const presentPlayers = useMemo(
+    () => (session ? players.filter((player) => isPresent(session, player.id)) : players),
+    [players, session],
+  );
+  const planDraft = useMemo(
+    () => (executionStarted ? { ...draft, targetPlayers: Math.max(4, presentPlayers.length) } : draft),
+    [draft, executionStarted, presentPlayers.length],
+  );
+  const planPlayers = executionStarted ? presentPlayers : players;
+  const plan = useMemo(() => buildPlan({ draft: planDraft, players: planPlayers }), [planDraft, planPlayers]);
   const changes = useMemo(() => diffPlans(baseline, plan), [baseline, plan]);
 
   const assessment = useMemo(
@@ -173,6 +189,7 @@ export default function App() {
         setActiveGameId(null);
         setBaseline(null);
         setIntent(null);
+        setSession(null);
         setDraft((previous) => ({
           ...previous,
           ...sportDefaults(sport),
@@ -184,6 +201,21 @@ export default function App() {
     },
     [draft.sport],
   );
+
+  const handleLocate = useCallback(async (): Promise<Coords | null> => {
+    setLocating(true);
+    try {
+      const position = await getCurrentCoords();
+      setCoords(position);
+      notify('已获取你的位置，可按距离选球场和球局');
+      return position;
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : '定位失败，请稍后重试');
+      return null;
+    } finally {
+      setLocating(false);
+    }
+  }, [notify]);
 
   const handleParse = useCallback(
     async (text: string) => {
@@ -197,8 +229,7 @@ export default function App() {
           setBaseline(null);
         }
         setDraft((previous) => {
-          const base =
-            sport === (previous.sport ?? 'volleyball') ? previous : { ...previous, ...sportDefaults(sport) };
+          const base = sport === (previous.sport ?? 'volleyball') ? previous : { ...previous, ...sportDefaults(sport) };
           return mergeIntent(base, {
             ...result.patch,
             sport,
@@ -265,6 +296,7 @@ export default function App() {
           durationMin: game.durationMin ?? 120,
           courtIds: game.courtIds?.length ? game.courtIds : [game.court],
           targetPlayers: game.maxPlayers,
+          maxCourts: Math.max(1, game.courtIds?.length ?? previous.maxCourts),
           venue: game.venue ?? '',
           indoor: game.indoor ?? false,
           racketFormat: game.racketFormat,
@@ -293,9 +325,7 @@ export default function App() {
             item.id === game.id
               ? {
                   ...item,
-                  registrations: item.registrations.filter(
-                    (registration) => registration.playerId !== user.id,
-                  ),
+                  registrations: item.registrations.filter((registration) => registration.playerId !== user.id),
                 }
               : item,
           ),
@@ -336,14 +366,11 @@ export default function App() {
             current.map((item) => {
               if (item.id !== game.id) return item;
               if (action.type === 'transfer') return { ...item, hostId: action.playerId };
-              const registrations = item.registrations.filter(
-                (player) => player.playerId !== action.playerId,
-              );
+              const registrations = item.registrations.filter((player) => player.playerId !== action.playerId);
               return {
                 ...item,
                 registrations,
-                status:
-                  item.status === 'full' && registrations.length < item.maxPlayers ? 'open' : item.status,
+                status: item.status === 'full' && registrations.length < item.maxPlayers ? 'open' : item.status,
               };
             }),
           );
@@ -357,10 +384,48 @@ export default function App() {
     [mode, user, activeGameId, loadGames, notify],
   );
 
+  const handleCreateSession = useCallback(() => {
+    if (!activeGame) return;
+    const ids = plan.teams.flatMap((team) => team.players.map((player) => player.id));
+    const next = createSession(activeGame.id, plan, ids);
+    setSession(next);
+    saveSession(next);
+    setBaseline((previous) => previous ?? plan);
+    notify('已进入签到，确认到场人数后开始比赛');
+  }, [activeGame, plan, notify]);
+
+  const handleSessionChange = useCallback((next: SessionState) => {
+    setSession(next);
+    saveSession(next);
+  }, []);
+
+  const handleStartGame = useCallback(() => {
+    if (!session) return;
+    const roster = plan.teams.flatMap((team) => team.players).filter((player) => isPresent(session, player.id));
+    const required = minPlayers(draft.sport ?? 'volleyball', draft.racketFormat ?? 'singles');
+    if (roster.length < required) {
+      notify(`至少 ${required} 人到场才能开局`);
+      return;
+    }
+    const nextPlan = buildPlan({ draft: { ...planDraft, targetPlayers: roster.length }, players: roster });
+    const started = { ...startRound(session, plan), planSignature: nextPlan.signature };
+    setSession(started);
+    saveSession(started);
+    notify(`按 ${roster.length} 人重新分队，开始第 1 局`);
+  }, [session, plan, planDraft, draft.sport, draft.racketFormat, notify]);
+
+  const handleResetSession = useCallback(() => {
+    if (!activeGame) return;
+    clearSession(activeGame.id);
+    setSession(null);
+    setBaseline(null);
+    notify('已清空本场执行记录');
+  }, [activeGame, notify]);
+
   const handleAuth = useCallback(
-    async (authMode: 'signin' | 'signup', email: string, password: string, nickname: string) => {
-      if (authMode === 'signup') await signUp(email, password, nickname);
-      else await signIn(email, password);
+    async (authMode: 'signin' | 'signup', username: string, password: string, nickname: string) => {
+      if (authMode === 'signup') await signUp(username, password, nickname);
+      else await signIn(username, password);
       const next = await getSessionUser();
       setUser(next);
       notify(authMode === 'signup' ? '注册并登录成功' : '登录成功');
@@ -379,12 +444,7 @@ export default function App() {
   return (
     <main className="shell">
       {showSplash && <Splash onFinish={() => setShowSplash(false)} />}
-      <Header
-        user={user}
-        mode={mode}
-        onAuth={() => setAuthOpen(true)}
-        onSignOut={() => void handleSignOut()}
-      />
+      <Header user={user} mode={mode} onAuth={() => setAuthOpen(true)} onSignOut={() => void handleSignOut()} />
 
       {detailId && gameRoute.chat && (
         <Suspense fallback={<p className="game-detail">正在加载聊天…</p>}>
@@ -443,7 +503,7 @@ export default function App() {
           )}
         </section>
 
-        <GameList games={games} />
+        <GameList games={games} coords={coords} locating={locating} onLocate={() => void handleLocate()} />
 
         <section id="planner">
           <div className="section-head">
@@ -464,6 +524,9 @@ export default function App() {
             changes={changes}
             published={Boolean(activeGameId)}
             publishing={publishing}
+            coords={coords}
+            locating={locating}
+            onLocate={handleLocate}
             onAcceptChanges={() => {
               setBaseline(plan);
               notify('已按新方案更新');
@@ -472,15 +535,25 @@ export default function App() {
           />
         </section>
 
+        {activeGame && (
+          <SessionRunner
+            game={activeGame}
+            plan={plan}
+            session={session}
+            onCreate={handleCreateSession}
+            onStartGame={handleStartGame}
+            onChange={handleSessionChange}
+            onReset={handleResetSession}
+          />
+        )}
+
         <section className="lower">
           <div
             className="tile"
             role="button"
             tabIndex={0}
             onClick={() => notify('动作复盘：上传视频做姿势提示，列入下一阶段')}
-            onKeyDown={(event) =>
-              event.key === 'Enter' && notify('动作复盘：上传视频做姿势提示，列入下一阶段')
-            }
+            onKeyDown={(event) => event.key === 'Enter' && notify('动作复盘：上传视频做姿势提示，列入下一阶段')}
           >
             <div>
               <h3>练完了？复盘一个动作</h3>
@@ -494,8 +567,7 @@ export default function App() {
             tabIndex={0}
             onClick={() => document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' })}
             onKeyDown={(event) =>
-              event.key === 'Enter' &&
-              document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' })
+              event.key === 'Enter' && document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' })
             }
           >
             <div>
