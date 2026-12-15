@@ -8,12 +8,23 @@ interface HeaderProps {
   sport?: SportId | null;
   onAuth: () => void;
   onSignOut: () => void;
+  onCommunity?: () => void;
   onProfile?: () => void;
   onSwitchSport?: () => void;
   onHome?: () => void;
 }
 
-export function Header({ user, mode, sport, onAuth, onSignOut, onProfile, onSwitchSport, onHome }: HeaderProps) {
+export function Header({
+  user,
+  mode,
+  sport,
+  onAuth,
+  onSignOut,
+  onCommunity,
+  onProfile,
+  onSwitchSport,
+  onHome,
+}: HeaderProps) {
   return (
     <header className="top">
       <div>
@@ -31,6 +42,10 @@ export function Header({ user, mode, sport, onAuth, onSignOut, onProfile, onSwit
       <div className="topright">
         <span className="links">
           约球 · 球友 ·{' '}
+          <button type="button" className="link-button" onClick={onCommunity}>
+            社区
+          </button>
+          {' · '}
           <button type="button" className="link-button" onClick={onProfile}>
             我的
           </button>

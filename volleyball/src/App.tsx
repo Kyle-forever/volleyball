@@ -46,6 +46,9 @@ const GameDetails = lazy(() => import('./components/GameDetails'));
 const PoseReviewModal = lazy(() =>
   import('./components/PoseReviewModal').then((module) => ({ default: module.PoseReviewModal })),
 );
+const CommunityModal = lazy(() =>
+  import('./components/CommunityModal').then((module) => ({ default: module.CommunityModal })),
+);
 
 function gameFromLocation() {
   const hash = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.hash.slice(1));
@@ -73,6 +76,7 @@ export default function App() {
 
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [communityOpen, setCommunityOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [poseOpen, setPoseOpen] = useState(false);
   const [toast, setToast] = useState('');
@@ -538,6 +542,15 @@ export default function App() {
     setProfileOpen(true);
   }, [user, notify]);
 
+  const handleOpenCommunity = useCallback(() => {
+    if (!user) {
+      setAuthOpen(true);
+      notify('登录后进入球友社区');
+      return;
+    }
+    setCommunityOpen(true);
+  }, [user, notify]);
+
   const handleOpenGameFromProfile = useCallback(
     (game: Game) => {
       setProfileOpen(false);
@@ -616,6 +629,7 @@ export default function App() {
         sport={selectedSport}
         onAuth={() => setAuthOpen(true)}
         onSignOut={() => void handleSignOut()}
+        onCommunity={handleOpenCommunity}
         onProfile={handleOpenProfile}
         onSwitchSport={selectedSport ? handleSwitchSport : undefined}
         onHome={selectedSport || detailId ? handleSwitchSport : undefined}
@@ -726,6 +740,17 @@ export default function App() {
       )}
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onSubmit={handleAuth} />}
+      {communityOpen && user && (
+        <Suspense
+          fallback={
+            <div className="modal-back">
+              <p className="game-detail">正在加载球友社区…</p>
+            </div>
+          }
+        >
+          <CommunityModal user={user} onClose={() => setCommunityOpen(false)} />
+        </Suspense>
+      )}
       {profileOpen && user && (
         <ProfileCenter
           user={user}
