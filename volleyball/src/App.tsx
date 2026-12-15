@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
 import { GameDetails } from './components/GameDetails';
 import { GameList } from './components/GameList';
@@ -30,8 +30,11 @@ import { buildPlan, mergePlayers } from './domain/plan';
 import type { Draft, PlayerInput, Plan, PositionId } from './domain/types';
 import { assessWeather, findAlternativeWindows, sliceWindow, type HourlySeries } from './domain/weather';
 
-function gameFromLocation(): string | null {
-  return new URLSearchParams(window.location.hash.slice(1)).get('game');
+const GameChat = lazy(() => import('./components/GameChat'));
+
+function gameFromLocation() {
+  const hash = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.hash.slice(1));
+  return { id: hash.get('game'), chat: hash.get('chat') === '1' };
 }
 
 export default function App() {
@@ -41,7 +44,8 @@ export default function App() {
 
   const [games, setGames] = useState<Game[]>([]);
   const [gamesLoaded, setGamesLoaded] = useState(false);
-  const [detailId, setDetailId] = useState(() => (typeof window === 'undefined' ? null : gameFromLocation()));
+  const [gameRoute, setGameRoute] = useState(gameFromLocation);
+  const detailId = gameRoute.id;
   const [mode, setMode] = useState<DataMode>(dataMode());
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
@@ -88,7 +92,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const syncGame = () => setDetailId(gameFromLocation());
+    const syncGame = () => setGameRoute(gameFromLocation());
     window.addEventListener('hashchange', syncGame);
     return () => window.removeEventListener('hashchange', syncGame);
   }, []);
@@ -273,6 +277,8 @@ export default function App() {
     notify('已退出登录');
   }, [notify]);
 
+  const detailGame = games.find((game) => game.id === detailId) ?? null;
+
   return (
     <main className="shell">
       <Header
@@ -282,10 +288,23 @@ export default function App() {
         onSignOut={() => void handleSignOut()}
       />
 
-      {detailId && (
+      {detailId && gameRoute.chat && (
+        <Suspense fallback={<p className="game-detail">正在加载聊天…</p>}>
+          <GameChat
+            gameId={detailId}
+            game={detailGame}
+            loading={!gamesLoaded}
+            userId={user?.id}
+            cloud={mode === 'cloud'}
+            onLogin={() => setAuthOpen(true)}
+          />
+        </Suspense>
+      )}
+
+      {detailId && !gameRoute.chat && (
         <GameDetails
           key={detailId}
-          game={games.find((game) => game.id === detailId) ?? null}
+          game={detailGame}
           loading={!gamesLoaded}
           userId={user?.id}
           joining={joiningId === detailId}

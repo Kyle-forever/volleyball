@@ -132,6 +132,14 @@ export function GameDetails({ game, loading, userId, joining, onJoin }: GameDeta
           </div>
         </div>
 
+        {joined && (
+          <div className="game-chat-entry">
+            <a className="game-detail-link" href={'#game=' + encodeURIComponent(game.id) + '&chat=1'}>
+              局内聊天 →
+            </a>
+          </div>
+        )}
+
         {count === 0 ? (
           <p className="game-detail-empty">还没有球友报名。</p>
         ) : (

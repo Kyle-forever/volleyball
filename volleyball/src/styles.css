@@ -1327,3 +1327,130 @@ textarea:focus-visible {
     padding: 10px 0 0;
   }
 }
+
+.game-chat-entry {
+  padding: 0 clamp(14px, 3vw, 24px) 14px;
+}
+
+.game-chat-head {
+  margin: 16px 0 12px;
+}
+
+.game-chat-head h1,
+.game-chat-head p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.game-chat-head p {
+  color: var(--lime-ink);
+}
+
+.game-chat-room {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.game-chat-toolbar,
+.game-chat-compose {
+  padding: 12px clamp(12px, 3vw, 22px);
+}
+
+.game-chat-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+}
+
+.game-chat-toolbar > span {
+  color: var(--lime-ink);
+  font-size: 13px;
+}
+
+.game-chat-feed {
+  height: clamp(240px, 48dvh, 540px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px clamp(12px, 3vw, 22px);
+  background: var(--panel-2);
+}
+
+.game-chat-feed > p,
+.game-chat-feed ol {
+  margin: 0;
+}
+
+.game-chat-feed ol {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.game-chat-feed li {
+  align-self: flex-start;
+  max-width: min(560px, 92%);
+  min-width: 100px;
+}
+
+.game-chat-feed .own-message {
+  align-self: flex-end;
+}
+
+.game-chat-message-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+  font-size: 12px;
+  color: var(--lime-ink);
+  overflow-wrap: anywhere;
+}
+
+.game-chat-message-meta time {
+  flex-shrink: 0;
+}
+
+.game-chat-feed li p {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.game-chat-feed .own-message p {
+  background: var(--court);
+}
+
+.game-chat-compose {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.game-chat-compose textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.game-chat-compose button {
+  justify-self: end;
+}
+
+.game-chat-error {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--bad);
+}
