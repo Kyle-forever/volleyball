@@ -25,6 +25,7 @@
 | 方案 diff      | 人数/报名变化后展示“变了什么”，由组织者决定是否接受                         | `src/domain/diff.ts`                                                          |
 | 开场执行       | 签到确认到场 → 逐局开始/结束/跳过 → 按实际到场重算方案                      | `src/domain/session.ts`、`src/components/SessionRunner.tsx`                   |
 | 本场复盘       | 到场率、完成局数、每人上场/轮休/等待、场地利用率与下次建议                  | `src/domain/session.ts`、`src/components/ReviewCard.tsx`                      |
+| 本地动作复盘   | 浏览器本地提取姿态关键点，给出垫球姿势建议；视频不上传，提肩仅作建议项       | `src/domain/bumpReview.ts`、`src/services/poseAnalyzer.ts`                    |
 | 发布与报名     | Supabase 认证 + RLS + 容量安全 RPC；断网时切换本地演示存储                  | `src/data/games.ts`、`supabase/schema.sql`                                    |
 | 场地选择与筛选 | 发布时选择到场球场，找球局时按球场筛选，可叠加“还有空位”                    | `src/components/PlanView.tsx`、`src/components/GameList.tsx`                  |
 | GPS 距离       | 浏览器定位计算到各球场距离，按距离推荐/排序；失败自动回退手动选择           | `src/data/geolocation.ts`、`src/domain/geo.ts`、`src/components/GameList.tsx` |
@@ -41,6 +42,13 @@
 - 注册和登录改为「账户名 + 密码」；账户名为 3—20 位字母、数字或下划线，不区分大小写且不能重复。
 - Supabase Auth 内部仍使用邮箱字段：前端把账户名映射为 `<账户名>@kyle-forever.github.io` 的隐藏邮箱，因此即使尚未执行迁移 0007，`auth.users` 的邮箱唯一性也能保证账户名不重复。
 - 迁移 0007 额外在 `profiles.username` 上建立唯一索引并同步注册信息，用于注册前查重；旧版本用邮箱注册的账号仍可在登录框输入原邮箱和密码登录。
+
+### 本地动作复盘说明
+
+- 首页「练完了？复盘一个动作」支持选择 5–15 秒的垫球视频，在浏览器本地用 MediaPipe Pose Landmarker 抽帧分析，视频只在本机处理，不会上传或保存。
+- 结果包含准备、平台、结束三帧关键姿态示意，以及屈膝准备、肘关节伸直、双腕并拢、前臂端平、蹬地送髋和身体前倾等提示；“提肩”只作为建议项，不计入姿态参考分。
+- 首次分析会加载随站点部署在本地的 WASM 和姿态模型（`public/models/pose/`，约 21 MB，来源与许可见该目录 README），加载完成后可离线分析。
+- 画面里看不到排球，因此结果只用于身体姿态参考，不能判断触球时机、精确触球点或落点；建议从侧面固定镜头拍摄并让全身入镜。
 
 ## 快速开始
 
@@ -136,7 +144,7 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 
 ## 测试与质量
 
-- 53 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、首屏渲染；
+- 66 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 
@@ -164,6 +172,7 @@ src/
   components/   展示组件（Header / WeatherCard / GameList / Planner / PlanView / AuthModal）
   domain/       纯函数领域层（types / draft / plan / weather / intent / diff）+ 测试
   data/         Supabase、Open-Meteo、意图解析适配与本地兜底
+  services/     浏览器本地姿态识别服务（MediaPipe 抽帧）
   App.tsx       状态编排：草稿、方案、天气、球局、登录
 supabase/
   schema.sql

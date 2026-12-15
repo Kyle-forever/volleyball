@@ -2192,3 +2192,360 @@ textarea:focus-visible {
     transform: scale(1.9);
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* 本地动作复盘                                                        */
+/* ------------------------------------------------------------------ */
+
+.modal.pose-modal {
+  width: min(760px, 100%);
+  max-height: min(88vh, 900px);
+  overflow-y: auto;
+}
+
+.pose-modal:focus {
+  outline: none;
+}
+
+.pose-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pose-modal p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.pose-modal p.pose-kicker {
+  margin: 0 0 4px;
+  color: var(--orange);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.pose-modal h2 {
+  margin: 0;
+}
+
+.pose-close {
+  padding: 2px 10px;
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.pose-modal p.pose-intro {
+  margin: 10px 0 16px;
+}
+
+.pose-pick,
+.pose-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.pose-progress {
+  display: block;
+}
+
+.pose-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pose-pick-label {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.pose-file-input:focus-visible + .pose-pick-label {
+  outline: 2px solid var(--dark);
+  outline-offset: 2px;
+}
+
+.pose-modal p.pose-file-name {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.pose-modal p.pose-pick-tip {
+  width: 100%;
+  font-size: 12px;
+}
+
+.pose-modal p.pose-error {
+  width: 100%;
+  min-height: 0;
+}
+
+.pose-progress-track {
+  height: 8px;
+  margin: 12px 0 10px;
+  border-radius: 999px;
+  background: #e1dccc;
+  overflow: hidden;
+}
+
+.pose-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--lime-ink), var(--orange));
+  transition: width 0.2s ease;
+}
+
+.pose-modal p.pose-progress-message {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.pose-modal p.pose-progress-hint {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.pose-modal .pose-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.pose-notes {
+  margin: 14px 0 0;
+  padding: 12px 0 0 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.pose-modal p.pose-result-file {
+  margin: 0 0 8px;
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.pose-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.pose-result-head h3 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.pose-modal p.pose-meta {
+  margin: 0;
+  font-size: 12px;
+}
+
+.pose-score {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: var(--dark);
+  color: var(--panel);
+  text-align: center;
+}
+
+.pose-score b {
+  font-size: 26px;
+  line-height: 1;
+  letter-spacing: -1px;
+}
+
+.pose-score span {
+  margin-top: 4px;
+  color: #e0e9b7;
+  font-size: 10px;
+}
+
+.pose-modal p.pose-warning {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: #f0dfbf;
+  color: #6d4a17;
+  font-size: 12px;
+}
+
+.pose-warnings {
+  margin: 0 0 12px;
+  padding: 8px 12px 8px 26px;
+  border-radius: var(--radius);
+  background: #f6efe0;
+  color: #6d4a17;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.pose-frames {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.pose-frames figure {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  overflow: hidden;
+}
+
+.pose-skeleton {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+}
+
+.pose-frames figcaption {
+  padding: 7px 8px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.pose-modal p.pose-frames-note {
+  margin: 6px 0 0;
+  font-size: 11px;
+}
+
+.pose-findings {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.pose-finding {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.pose-finding.good {
+  border-left-color: var(--good);
+}
+
+.pose-finding.adjust {
+  border-left-color: var(--warn);
+}
+
+.pose-finding.risk {
+  border-left-color: var(--bad);
+}
+
+.pose-finding.info {
+  border-left-color: var(--muted);
+}
+
+.pose-finding.is-advisory {
+  border-style: dashed;
+  border-left-style: solid;
+  background: var(--panel);
+}
+
+.pose-finding-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-bottom: 4px;
+}
+
+.pose-finding-head b {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.pose-finding-head em {
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 10px;
+  font-style: normal;
+}
+
+.finding-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.finding-badge.good {
+  background: #dbe7c4;
+  color: #3f5230;
+}
+
+.finding-badge.adjust {
+  background: #f0dfbf;
+  color: #6d4a17;
+}
+
+.finding-badge.risk {
+  background: #efc9bf;
+  color: #6f2a1c;
+}
+
+.finding-badge.info {
+  background: #e7e3d8;
+  color: #5d635b;
+}
+
+.pose-finding p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.pose-modal p.pose-suggestion {
+  margin-top: 4px;
+  color: var(--lime-ink);
+}
+
+@media (max-width: 640px) {
+  .pose-frames {
+    grid-template-columns: 1fr;
+  }
+
+  .pose-result-head {
+    align-items: flex-start;
+  }
+}
