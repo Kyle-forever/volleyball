@@ -1,8 +1,8 @@
-# 野球局 · 校园排球组局助手
+# 野球局 · 校园组局助手
 
 把一句约球想法，变成一场打得成的球。
 
-野球局面向校园室外排球野球：组织者说一句“周五晚想约 18 个人，新手多，最好同时开两场”，系统结合**球局时段的风况**、**场地数量**、**人数与位置偏好**，生成一份可检查、可修改、可执行的组局方案；球友报名、退出、天气变化后，方案会重新计算并告诉你“变了什么”。
+野球局支持校园排球、足球、篮球、乒乓球、网球和羽毛球：组织者说一句“周五晚想约 18 个人，新手多，最好同时开两场”，系统结合**球局时段的风况**、**场地数量**、**人数与位置偏好**，生成一份可检查、可修改、可执行的组局方案；球友报名、退出、天气变化后，方案会重新计算并告诉你“变了什么”。
 
 > 赛题方向：第二十届全国大学生软件创新大赛 · 赛题 2「AI 融入日常」——多人协作、偏好汇总、候选方案、可调整。
 
@@ -24,6 +24,12 @@
 | 轮换安排     | 圆桌轮转算法生成每局对局与轮休，保证上场次数均衡                         | `src/domain/plan.ts`                         |
 | 方案 diff    | 人数/报名变化后展示“变了什么”，由组织者决定是否接受                      | `src/domain/diff.ts`                         |
 | 发布与报名   | Supabase 认证 + RLS + 容量安全 RPC；断网时切换本地演示存储               | `src/data/games.ts`、`supabase/schema.sql`   |
+
+## 多运动版上线
+
+1. 在已有的 Supabase 项目中依次执行 `supabase/migrations/202612150001_multi_sport.sql`、`supabase/migrations/202612150003_game_chat.sql`、`supabase/migrations/202612150004_multi_position_signup.sql`、`supabase/migrations/202612150005_court_type.sql`。原有球局默认为排球，所有报名保留。
+2. 用 `supabase/functions/parse-intent/index.ts` 更新 Edge Function，使大模型提示覆盖六种运动。沿用现有 Secrets 和鉴权配置。
+3. 在 GitHub Pages 部署此版本。新运动的场地名称由创建者填写，排球仍使用原来的三个场地；篮球和足球可选半场 / 全场，半场单场人数上限减半。
 
 ## 快速开始
 
@@ -56,7 +62,7 @@ pnpm dev
 | 变量                                           | 说明                                                                |
 | ---------------------------------------------- | ------------------------------------------------------------------- |
 | `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` | 自建 Supabase 时覆盖；anon/publishable key 可以公开，安全边界在 RLS |
-| `VITE_INTENT_ENDPOINT`                         | Edge Function 地址；默认连接项目函数，可留空走本地解析             |
+| `VITE_INTENT_ENDPOINT`                         | Edge Function 地址；配置后启用 LLM 解析，留空走本地解析             |
 | `VITE_WEATHER_LAT` / `VITE_WEATHER_LON`        | 球场坐标，默认是校园室外球场的大致位置                              |
 
 LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不进入前端、不进仓库。
@@ -113,13 +119,13 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 `supabase/schema.sql`：
 
 - `profiles`：昵称、位置偏好、水平；
-- `games`：标题、开始时间、场地、人数上限、状态；
+- `games`：标题、开始时间、场地、人数上限、状态、运动项目及半场 / 全场；
 - `registrations`：报名关系，主键 `(game_id, player_id)`；
 - `join_game()`：`select ... for update` 锁行，保证并发报名不超员。
 
 ## 测试与质量
 
-- 17 个测试：分队不变量、轮换结构、天气阈值、意图解析、方案 diff、首屏渲染；
+- 28 个测试：分队不变量、轮换结构、天气阈值、意图解析、半场/全场容量、方案 diff、首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 
@@ -130,16 +136,15 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 1. **前端（GitHub Pages）**：推送到 `main` 后由 `.github/workflows/deploy.yml` 自动构建发布。
    - 首次需要在仓库 Settings → Pages → Source 选择 **GitHub Actions**。
    - 若改用自定义域名，修改 `vite.config.ts` 的 `base`。
-2. **数据库**：在 Supabase SQL Editor 执行 `supabase/schema.sql`。
+2. **数据库**：新项目在 Supabase SQL Editor 执行 `supabase/schema.sql`，再按顺序执行 `supabase/migrations/` 下的迁移；已有项目只需执行尚未应用的迁移。
 3. **LLM（可选）**：
 
    ```bash
-   supabase functions deploy parse-intent
-   # 保持默认 JWT 校验开启；网页只允许登录用户调用模型。
+   supabase functions deploy parse-intent --no-verify-jwt
    supabase secrets set LLM_BASE_URL=https://api.deepseek.com/v1 LLM_API_KEY=sk-xxx LLM_MODEL=deepseek-chat
    ```
 
-   网页默认使用项目的 `parse-intent` 函数地址，无需额外填写 `VITE_INTENT_ENDPOINT`。
+   然后把函数地址填到 `VITE_INTENT_ENDPOINT`。
 
 ## 目录结构
 
@@ -174,4 +179,3 @@ docs/           架构、ADR、测试计划、AI 使用记录
 - 演示数据与真实数据在 UI 中区分标注；
 - 天气数据来自 Open-Meteo，球局数据来自 Supabase；
 - AI 建议均可修改、可忽略，发布等敏感操作由用户明确确认。
-
