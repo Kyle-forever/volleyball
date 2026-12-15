@@ -3,14 +3,13 @@ import { describe, expect, it } from 'vitest';
 import App from '../App';
 
 describe('首屏渲染', () => {
-  it('包含天气决策、组局方案和发布入口', () => {
+  it('开场后展示六项运动的母页面入口', () => {
     const html = renderToString(<App />);
-    expect(html).toContain('球局时段');
-    expect(html).toContain('AI 组局方案');
-    expect(html).toContain('轮换安排');
-    expect(html).toContain('确认并发布球局');
-    expect(html).toContain('AI 解析需求');
-    expect(html).toContain('练完了？复盘一个动作');
-    expect(html).toContain('本地看看关键姿势提示');
+    expect(html).toContain('aria-label="进入野球局"');
+    expect(html).toContain('附近有球局');
+    expect(html.match(/class="sport-card"/g)).toHaveLength(6);
+    for (const label of ['排球', '足球', '篮球', '乒乓球', '网球', '羽毛球']) {
+      expect(html).toContain(`>${label}<`);
+    }
   });
 });

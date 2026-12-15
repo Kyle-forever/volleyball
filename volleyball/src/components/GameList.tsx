@@ -10,6 +10,8 @@ interface GameListProps {
   coords?: Coords | null;
   locating?: boolean;
   onLocate?: () => void;
+  /** 传入后锁定当前运动，只显示这项运动的球局，并隐藏运动筛选。 */
+  lockedSport?: SportId;
 }
 
 type Filter = 'all' | 'open';
@@ -41,31 +43,36 @@ export function selectGames(
   return [...list].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 
-export function GameList({ games, coords = null, locating = false, onLocate }: GameListProps) {
+export function GameList({ games, coords = null, locating = false, onLocate, lockedSport }: GameListProps) {
   const [filter, setFilter] = useState<Filter>('all');
   const [sport, setSport] = useState<SportId | 'all'>('all');
   const [court, setCourt] = useState<CourtFilter>('all');
   const [sortByDistance, setSortByDistance] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  const activeSport = lockedSport ?? sport;
 
   const visible = useMemo(
     () =>
       selectGames(games, {
         filter,
-        sport,
+        sport: activeSport,
         court,
         sort: sortByDistance ? 'distance' : 'time',
         coords,
       }),
-    [games, filter, sport, court, sortByDistance, coords],
+    [games, filter, activeSport, court, sortByDistance, coords],
   );
 
   return (
     <section id="games">
       <div className="section-head">
         <div>
-          <h2>今晚附近的球局</h2>
-          <small>按时间或距离排序，可按运动和球场筛选，点查看详情可看报名名单</small>
+          <h2>{lockedSport ? `今晚附近的${SPORTS[lockedSport].label}球局` : '今晚附近的球局'}</h2>
+          <small>
+            {lockedSport
+              ? `当前只看${SPORTS[lockedSport].label}球局，可按时间或距离排序，点查看详情可看报名名单`
+              : '按时间或距离排序，可按运动和球场筛选，点查看详情可看报名名单'}
+          </small>
         </div>
         <div className="actions">
           <button
@@ -95,17 +102,19 @@ export function GameList({ games, coords = null, locating = false, onLocate }: G
         </button>
       </div>
 
-      <label className="field">
-        按运动筛选
-        <select value={sport} onChange={(event) => setSport(event.target.value as SportId | 'all')}>
-          <option value="all">全部运动</option>
-          {Object.entries(SPORTS).map(([id, item]) => (
-            <option key={id} value={id}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      {!lockedSport && (
+        <label className="field">
+          按运动筛选
+          <select value={sport} onChange={(event) => setSport(event.target.value as SportId | 'all')}>
+            <option value="all">全部运动</option>
+            {Object.entries(SPORTS).map(([id, item]) => (
+              <option key={id} value={id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <div className="filters court-filters" role="group" aria-label="按球场筛选">
         <button type="button" className={`chip ${court === 'all' ? 'active' : ''}`} onClick={() => setCourt('all')}>
@@ -125,7 +134,11 @@ export function GameList({ games, coords = null, locating = false, onLocate }: G
 
       <div className="games">
         {visible.length === 0 ? (
-          <div className="empty">暂时还没有球局，往下滑发起第一场。</div>
+          <div className="empty">
+            {lockedSport
+              ? `暂时还没有${SPORTS[lockedSport].label}球局，往下滑发起第一场。`
+              : '暂时还没有球局，往下滑发起第一场。'}
+          </div>
         ) : (
           visible.map((game) => {
             const seats = Math.max(0, game.maxPlayers - game.registrations.length);

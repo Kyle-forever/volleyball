@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SportId } from '../domain/sports';
+import { SPORT_COLORS, SPORT_ORDER } from '../domain/sportTheme';
 
 const SPLASH_KEY = 'yqj:splash-seen';
 
@@ -21,26 +21,8 @@ function rememberSplash(): void {
   }
 }
 
-// 六项运动各占一段弧。颜色表按 SportId 约束，新增运动时类型检查会提醒补齐。
-const SPORT_COLORS: Record<SportId, string> = {
-  volleyball: '#f2c14e',
-  football: '#6fcf97',
-  basketball: '#f2994a',
-  tableTennis: '#eb5757',
-  tennis: '#d4e157',
-  badminton: '#56c2e6',
-};
-
-const RING_ORDER: SportId[] = [
-  'volleyball',
-  'football',
-  'basketball',
-  'tableTennis',
-  'tennis',
-  'badminton',
-];
-
-const SEGMENT = 100 / RING_ORDER.length;
+// 六项运动各占一段弧，顺序与颜色来自共享主视觉配置。
+const SEGMENT = 100 / SPORT_ORDER.length;
 const SEGMENT_GAP = 3.4;
 
 export function Splash({ onFinish }: { onFinish: () => void }) {
@@ -87,7 +69,7 @@ export function Splash({ onFinish }: { onFinish: () => void }) {
       <div className="splash__flash" aria-hidden="true" />
 
       <div className="splash__ripples" aria-hidden="true">
-        {RING_ORDER.map((sport, index) => (
+        {SPORT_ORDER.map((sport, index) => (
           <span
             key={sport}
             className="splash__ripple"
@@ -110,7 +92,7 @@ export function Splash({ onFinish }: { onFinish: () => void }) {
           <circle className="splash__track" cx="120" cy="120" r="106" />
           <g className="splash__segments">
             <g transform="rotate(-90 120 120)">
-              {RING_ORDER.map((sport, index) => (
+              {SPORT_ORDER.map((sport, index) => (
                 <circle
                   key={sport}
                   className="splash__seg"
@@ -126,9 +108,8 @@ export function Splash({ onFinish }: { onFinish: () => void }) {
             </g>
           </g>
           <g className="splash__dots">
-            {RING_ORDER.map((sport, index) => {
-              const angle =
-                (((index + 0.5) * SEGMENT * 3.6 - 90) * Math.PI) / 180;
+            {SPORT_ORDER.map((sport, index) => {
+              const angle = (((index + 0.5) * SEGMENT * 3.6 - 90) * Math.PI) / 180;
               return (
                 <circle
                   key={sport}

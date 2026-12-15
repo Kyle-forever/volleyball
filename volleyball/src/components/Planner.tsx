@@ -24,19 +24,26 @@ interface PlannerProps {
   onLocate: () => Promise<Coords | null>;
   onAcceptChanges: () => void;
   onPublish: () => void;
+  /** 传入后运动锁定为子页面选中的项目，隐藏切换入口。 */
+  lockedSport?: SportId;
 }
 
-const EXAMPLES = [
-  '周五晚上想约 18 个人打球，新手多一点，最好能同时开两场',
-  '明晚 8 点，10 人打篮球',
-  '周六下午 3 点，4 人打羽毛球双打',
-];
+const EXAMPLES: Record<SportId, string[]> = {
+  volleyball: ['周五晚上想约 18 个人打球，新手多一点，最好能同时开两场', '明晚 7 点半，约 8 个人打排球'],
+  football: ['明晚 8 点，10 人踢球', '周六下午 3 点，6 人足球局'],
+  basketball: ['明晚 8 点，10 人打篮球', '周六下午 4 点，6 人打篮球'],
+  tableTennis: ['周六下午 3 点，4 人打乒乓球', '今晚 7 点，2 人打乒乓球'],
+  tennis: ['周六下午 3 点，4 人打网球双打', '今晚 7 点，2 人打网球单打'],
+  badminton: ['周六下午 3 点，4 人打羽毛球双打', '今晚 7 点，2 人打羽毛球单打'],
+};
 
 export function Planner(props: PlannerProps) {
-  const { draft, onChange, intent, parsing, onParse, plan, assessment, changes, published, publishing } = props;
+  const { draft, onChange, intent, parsing, onParse, plan, assessment, changes, published, publishing, lockedSport } =
+    props;
   const [text, setText] = useState('');
-  const sport = draft.sport ?? 'volleyball';
+  const sport = lockedSport ?? draft.sport ?? 'volleyball';
   const minimum = minPlayers(sport, draft.racketFormat);
+  const examples = EXAMPLES[sport];
 
   function toggleCourt(id: CourtId) {
     const has = draft.courtIds.includes(id);
@@ -70,7 +77,7 @@ export function Planner(props: PlannerProps) {
         <textarea
           value={text}
           aria-label="用一句话描述你的约球需求"
-          placeholder="例如：周五晚七点，约 4 人打羽毛球双打"
+          placeholder={`例如：${examples[1]}`}
           onChange={(event) => setText(event.target.value)}
         />
         <button type="button" className="btn primary" disabled={parsing || !text.trim()} onClick={() => onParse(text)}>
@@ -79,7 +86,7 @@ export function Planner(props: PlannerProps) {
       </div>
 
       <div className="examples">
-        {EXAMPLES.map((example) => (
+        {examples.map((example) => (
           <button type="button" className="example" key={example} onClick={() => setText(example)}>
             {example.slice(0, 16)}…
           </button>
@@ -112,20 +119,22 @@ export function Planner(props: PlannerProps) {
       )}
 
       <div className="controls">
-        <label className="field sport-picker">
-          运动项目
-          <select
-            value={sport}
-            disabled={parsing || publishing}
-            onChange={(event) => onChange({ sport: event.target.value as SportId })}
-          >
-            {Object.entries(SPORTS).map(([id, item]) => (
-              <option key={id} value={id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!lockedSport && (
+          <label className="field sport-picker">
+            运动项目
+            <select
+              value={sport}
+              disabled={parsing || publishing}
+              onChange={(event) => onChange({ sport: event.target.value as SportId })}
+            >
+              {Object.entries(SPORTS).map(([id, item]) => (
+                <option key={id} value={id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {isRacketSport(sport) && (
           <label className="field">
             打法
