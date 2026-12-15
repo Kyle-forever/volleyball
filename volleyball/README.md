@@ -32,9 +32,15 @@
 
 ## 多运动版上线
 
-1. 在已有的 Supabase 项目中按顺序执行 `supabase/migrations/` 下所有迁移（`202612150001_multi_sport.sql`、`202612150003_*.sql`、`202612150004_multi_position_signup.sql`、`202612150005_court_type.sql`、`202612150006_game_host_controls.sql`）；或直接执行幂等的 `supabase/schema.sql` 更新 `join_game`。原有球局默认为排球，所有报名保留。
+1. 在已有的 Supabase 项目中按顺序执行 `supabase/migrations/` 下所有迁移（`202612150001_multi_sport.sql`、`202612150003_*.sql`、`202612150004_multi_position_signup.sql`、`202612150005_court_type.sql`、`202612150006_game_host_controls.sql`、`202612150007_username_login.sql`）；或直接执行幂等的 `supabase/schema.sql` 更新 `join_game`。原有球局默认为排球，所有报名保留。
 2. 用 `supabase/functions/parse-intent/index.ts` 更新 Edge Function，使大模型提示覆盖六种运动、多位置报名与自定义场地数量。沿用现有 Secrets 和鉴权配置。
 3. 在 GitHub Pages 部署此版本。新运动的场地名称由创建者填写，排球仍使用原来的三个场地。
+
+### 账户名登录说明
+
+- 注册和登录改为「账户名 + 密码」；账户名为 3—20 位字母、数字或下划线，不区分大小写且不能重复。
+- Supabase Auth 内部仍使用邮箱字段：前端把账户名映射为 `<账户名>@kyle-forever.github.io` 的隐藏邮箱，因此即使尚未执行迁移 0007，`auth.users` 的邮箱唯一性也能保证账户名不重复。
+- 迁移 0007 额外在 `profiles.username` 上建立唯一索引并同步注册信息，用于注册前查重；旧版本用邮箱注册的账号仍可在登录框输入原邮箱和密码登录。
 
 ## 快速开始
 

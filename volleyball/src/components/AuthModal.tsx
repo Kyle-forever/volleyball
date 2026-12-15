@@ -1,22 +1,32 @@
 import { useState } from 'react';
+import { isEmailIdentifier, validateUsername } from '../domain/account';
 
 interface AuthModalProps {
   onClose: () => void;
-  onSubmit: (mode: 'signin' | 'signup', email: string, password: string, nickname: string) => Promise<void>;
+  onSubmit: (mode: 'signin' | 'signup', username: string, password: string, nickname: string) => Promise<void>;
 }
 
 export function AuthModal({ onClose, onSubmit }: AuthModalProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [nickname, setNickname] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function submit() {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError('请输入有效的邮箱地址');
-      return;
+    const identifier = username.trim();
+    if (mode === 'signin' && isEmailIdentifier(identifier)) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)) {
+        setError('请输入有效的账户名或邮箱');
+        return;
+      }
+    } else {
+      const usernameError = validateUsername(identifier);
+      if (usernameError) {
+        setError(usernameError);
+        return;
+      }
     }
     if (password.length < 6) {
       setError('密码至少 6 位');
@@ -25,7 +35,7 @@ export function AuthModal({ onClose, onSubmit }: AuthModalProps) {
     setBusy(true);
     setError('');
     try {
-      await onSubmit(mode, email, password, nickname || '球友');
+      await onSubmit(mode, identifier, password, nickname.trim() || identifier);
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '操作失败，请重试');
@@ -45,25 +55,27 @@ export function AuthModal({ onClose, onSubmit }: AuthModalProps) {
         <p>登录后可以发布球局、报名和保存分队方案。</p>
         {mode === 'signup' && (
           <label className="field">
-            球友昵称
+            球友昵称（选填）
             <input
               value={nickname}
               maxLength={24}
-              placeholder="怎么称呼你"
+              placeholder="默认使用账户名"
               onChange={(event) => setNickname(event.target.value)}
             />
           </label>
         )}
         <label className="field">
-          邮箱
+          账户名
           <input
-            type="email"
-            value={email}
-            autoComplete="email"
-            placeholder="name@example.com"
-            onChange={(event) => setEmail(event.target.value)}
+            type="text"
+            value={username}
+            autoComplete="username"
+            maxLength={mode === 'signup' ? 20 : undefined}
+            placeholder={mode === 'signup' ? '3-20位字母、数字或下划线' : '账户名（老用户可输入邮箱）'}
+            onChange={(event) => setUsername(event.target.value)}
           />
         </label>
+        {mode === 'signup' && <p className="modal-hint">账户名不能重复，注册后不可修改。</p>}
         <label className="field">
           密码
           <input

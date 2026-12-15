@@ -4,12 +4,15 @@ create extension if not exists pgcrypto;
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
+  username text,
   nickname text not null default '球友',
   preferred_positions text[] not null default '{}',
   skill_level text not null default '随和打',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.profiles add column if not exists username text;
 
 create table if not exists public.games (
   id uuid primary key default gen_random_uuid(),
@@ -43,6 +46,38 @@ create policy "profiles readable by everyone" on public.profiles for select usin
 create policy "players create own profile" on public.profiles for insert to authenticated with check (id = auth.uid());
 create policy "players update own profile" on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
 
+-- 账户名登录：注册时由 auth.users 触发器写入小写账户名，唯一索引兜底防止重复。
+create or replace function public.handle_new_user_profile()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, nickname, username)
+  values (
+    new.id,
+    coalesce(
+      nullif(btrim(new.raw_user_meta_data ->> 'nickname'), ''),
+      nullif(btrim(new.raw_user_meta_data ->> 'username'), ''),
+      '球友'
+    ),
+    nullif(lower(btrim(new.raw_user_meta_data ->> 'username')), '')
+  )
+  on conflict (id) do update
+    set username = coalesce(public.profiles.username, excluded.username);
+  return new;
+end;
+$$;
+
+alter function public.handle_new_user_profile() owner to postgres;
+revoke all on function public.handle_new_user_profile() from public, anon, authenticated;
+
+drop trigger if exists on_auth_user_created_profile on auth.users;
+create trigger on_auth_user_created_profile
+  after insert on auth.users
+  for each row execute function public.handle_new_user_profile();
+
 -- 球局：未取消的公开可读，只有主办人能改
 drop policy if exists "open games readable by everyone" on public.games;
 drop policy if exists "signed in players create games" on public.games;
@@ -63,6 +98,9 @@ create policy "players leave themselves" on public.registrations for delete to a
 
 create index if not exists games_starts_at_idx on public.games (starts_at) where status = 'open';
 create index if not exists registrations_game_id_idx on public.registrations (game_id);
+create unique index if not exists profiles_username_unique
+  on public.profiles (lower(username))
+  where username is not null;
 
 -- 容量安全的报名：select ... for update 锁住球局行，并发报名不会超员。
 --

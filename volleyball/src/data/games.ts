@@ -1,9 +1,15 @@
-﻿import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { isSport, isRacketSport, type SportId, type RacketFormat } from '../domain/sports';
 import { toLocalInput } from '../domain/draft';
 import { COURTS, COURT_LABELS, POSITIONS, type CourtId, type Draft, type PositionId } from '../domain/types';
 import { CLOUD_ENABLED, SUPABASE_KEY, SUPABASE_URL } from './config';
 import { friendlyJoinError } from './errors';
+import {
+  isEmailIdentifier,
+  normalizeUsername,
+  usernameFromEmail,
+  usernameToEmail,
+} from '../domain/account';
 
 export const supabase: SupabaseClient | null = CLOUD_ENABLED ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
@@ -35,7 +41,7 @@ export interface Game {
 
 export interface SessionUser {
   id: string;
-  email: string;
+  username: string;
   name: string;
 }
 
@@ -219,10 +225,52 @@ export async function listGames(): Promise<Game[]> {
 
 async function ensureProfile(user: User): Promise<void> {
   if (!supabase) return;
-  const nickname =
-    (user.user_metadata as { nickname?: string } | null)?.nickname ?? user.email?.split('@')[0] ?? '球友';
+  const metadata = user.user_metadata as { nickname?: string; username?: string } | null;
+  const username = metadata?.username?.trim() || usernameFromEmail(user.email);
+  const nickname = metadata?.nickname?.trim() || username;
   const { error } = await supabase.from('profiles').upsert({ id: user.id, nickname }, { onConflict: 'id' });
   if (error) throw new Error(error.message);
+}
+
+function sessionUserFromAuthUser(user: User): SessionUser {
+  const metadata = user.user_metadata as { nickname?: string; username?: string } | null;
+  const username = metadata?.username?.trim() || usernameFromEmail(user.email);
+  return {
+    id: user.id,
+    username,
+    name: metadata?.nickname?.trim() || username,
+  };
+}
+
+function authErrorMessage(message: string): string {
+  const lower = message.toLowerCase();
+  if (
+    lower.includes('already registered') ||
+    lower.includes('already exists') ||
+    lower.includes('user_already_exists') ||
+    lower.includes('duplicate key')
+  ) {
+    return '该账户名已被使用，请换一个账户名';
+  }
+  if (lower.includes('invalid login credentials') || lower.includes('invalid_credentials')) {
+    return '账户名或密码错误';
+  }
+  return message;
+}
+
+/**
+ * profiles.username 的唯一索引由迁移 0007 创建；迁移尚未执行时忽略缺失列，
+ * 注册时仍由 auth.users 内部邮箱的唯一性保证账户名不重复。
+ */
+export async function isUsernameAvailable(username: string): Promise<boolean> {
+  if (!supabase) return true;
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('username', normalizeUsername(username))
+    .maybeSingle();
+  if (error) return true;
+  return !data;
 }
 
 export async function createGame(draft: Draft, hostName?: string): Promise<string> {
@@ -333,53 +381,69 @@ export async function leaveGame(gameId: string, user: SessionUser): Promise<void
 export async function getSessionUser(): Promise<SessionUser | null> {
   if (isLocalMode()) {
     const raw = localStorage.getItem('yqj-demo-user');
-    return raw ? (JSON.parse(raw) as SessionUser) : null;
+    if (!raw) return null;
+    const stored = JSON.parse(raw) as Partial<SessionUser> & { email?: string };
+    return {
+      id: stored.id ?? 'demo-user',
+      username: stored.username ?? (stored.email ? usernameFromEmail(stored.email) : '我'),
+      name: stored.name ?? '我',
+    };
   }
   if (!supabase) return null;
   try {
     const { data } = await supabase.auth.getUser();
     const user = data.user;
     if (!user) return null;
-    return {
-      id: user.id,
-      email: user.email ?? '',
-      name: (user.user_metadata as { nickname?: string } | null)?.nickname ?? user.email?.split('@')[0] ?? '球友',
-    };
+    return sessionUserFromAuthUser(user);
   } catch {
     return null;
   }
 }
 
-export async function signIn(email: string, password: string): Promise<void> {
+export async function signIn(identifier: string, password: string): Promise<void> {
+  const trimmed = identifier.trim();
   if (isLocalMode()) {
+    const username = isEmailIdentifier(trimmed) ? usernameFromEmail(trimmed) : normalizeUsername(trimmed);
     localStorage.setItem(
       'yqj-demo-user',
       JSON.stringify({
         id: 'demo-user',
-        email,
-        name: email.split('@')[0] ?? '我',
+        username,
+        name: username || '我',
       }),
     );
     return;
   }
   if (!supabase) throw new Error('云端未配置');
+  const email = isEmailIdentifier(trimmed) ? trimmed : usernameToEmail(trimmed);
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(authErrorMessage(error.message));
 }
 
-export async function signUp(email: string, password: string, nickname: string): Promise<void> {
+export async function signUp(username: string, password: string, nickname: string): Promise<void> {
+  const normalized = normalizeUsername(username);
   if (isLocalMode()) {
-    localStorage.setItem('yqj-demo-user', JSON.stringify({ id: 'demo-user', email, name: nickname || '我' }));
+    localStorage.setItem(
+      'yqj-demo-user',
+      JSON.stringify({ id: 'demo-user', username: normalized, name: nickname.trim() || normalized || '我' }),
+    );
     return;
   }
   if (!supabase) throw new Error('云端未配置');
+  if (!(await isUsernameAvailable(normalized))) {
+    throw new Error('该账户名已被使用，请换一个账户名');
+  }
   const { data, error } = await supabase.auth.signUp({
-    email,
+    email: usernameToEmail(normalized),
     password,
-    options: { data: { nickname } },
+    options: { data: { nickname: nickname.trim() || normalized, username: normalized } },
   });
-  if (error) throw new Error(error.message);
-  if (!data.session) throw new Error('注册成功但未建立会话，请确认邮箱后重试或直接登录');
+  if (error) throw new Error(authErrorMessage(error.message));
+  if (data.user && (data.user.identities?.length ?? 0) === 0) {
+    throw new Error('该账户名已被使用，请换一个账户名');
+  }
+  if (!data.session) throw new Error('注册成功但未建立会话，请稍后直接登录');
+  if (data.user) await ensureProfile(data.user);
 }
 
 export async function signOut(): Promise<void> {
@@ -395,15 +459,7 @@ export function onAuthChange(onChange: (user: SessionUser | null) => void): () =
   if (!supabase) return () => undefined;
   const { data } = supabase.auth.onAuthStateChange((_event, session) => {
     const user = session?.user;
-    onChange(
-      user
-        ? {
-            id: user.id,
-            email: user.email ?? '',
-            name: (user.user_metadata as { nickname?: string } | null)?.nickname ?? user.email?.split('@')[0] ?? '球友',
-          }
-        : null,
-    );
+    onChange(user ? sessionUserFromAuthUser(user) : null);
   });
   return () => data.subscription.unsubscribe();
 }

@@ -421,9 +421,9 @@ export default function App() {
   }, [activeGame, notify]);
 
   const handleAuth = useCallback(
-    async (authMode: 'signin' | 'signup', email: string, password: string, nickname: string) => {
-      if (authMode === 'signup') await signUp(email, password, nickname);
-      else await signIn(email, password);
+    async (authMode: 'signin' | 'signup', username: string, password: string, nickname: string) => {
+      if (authMode === 'signup') await signUp(username, password, nickname);
+      else await signIn(username, password);
       const next = await getSessionUser();
       setUser(next);
       notify(authMode === 'signup' ? '注册并登录成功' : '登录成功');
