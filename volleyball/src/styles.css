@@ -86,6 +86,12 @@ textarea {
   font-size: 13px;
 }
 
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .avatar {
   width: 34px;
   height: 34px;
@@ -1061,10 +1067,6 @@ textarea {
 
   .top {
     align-items: flex-start;
-  }
-
-  .topright .links {
-    display: none;
   }
 
   .context-bar {
@@ -2888,10 +2890,13 @@ textarea:focus-visible {
 
   .location {
     font-size: 11px;
-    white-space: nowrap;
   }
 
   .topright {
+    display: contents;
+  }
+
+  .top-actions {
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 6px;
@@ -2959,6 +2964,62 @@ textarea:focus-visible {
 
   .sport-card:hover .sport-card__logo {
     transform: scale(1.05) rotate(-2deg);
+  }
+}
+
+@media (max-width: 760px) {
+  .top {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px 12px;
+  }
+
+  .top > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .location {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .topright {
+    display: contents;
+  }
+
+  .top-actions {
+    order: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-left: auto;
+    max-width: 100%;
+  }
+
+  .topright .links {
+    order: 3;
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    white-space: normal;
+  }
+
+  .current-sport {
+    display: none;
+  }
+
+  .switch-sport,
+  .topright .btn {
+    padding: 7px 9px;
+    font-size: 12px;
   }
 }
 

@@ -7,7 +7,9 @@ describe('首屏渲染', () => {
     const html = renderToString(<App />);
     expect(html).toContain('aria-label="进入野球局"');
     expect(html).toContain('附近有球局');
-    expect(html).toContain('社区');
+    for (const label of ['球友', '社区', '我的']) {
+      expect(html).toContain(`>${label}<`);
+    }
     expect(html.match(/class="sport-card"/g)).toHaveLength(6);
     for (const label of ['排球', '足球', '篮球', '乒乓球', '网球', '羽毛球']) {
       expect(html).toContain(`>${label}<`);
