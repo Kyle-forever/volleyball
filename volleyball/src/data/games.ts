@@ -315,6 +315,31 @@ export async function joinGame(
   if (error) throw new Error(error.message.includes('已满') ? '球局已满' : error.message);
 }
 
+export async function leaveGame(gameId: string, user: SessionUser): Promise<void> {
+  if (isLocalMode()) {
+    const games = readDemoGames();
+    const game = games.find((item) => item.id === gameId);
+    if (game) {
+      game.registrations = game.registrations.filter((registration) => registration.playerId !== user.id);
+      writeDemoGames(games);
+    }
+    return;
+  }
+  if (!supabase) throw new Error('云端未配置');
+  const { error } = await supabase.rpc('leave_game', { p_game_id: gameId });
+  if (error) throw new Error('退出失败：' + error.message);
+
+  // 删除策略过滤掉记录时，SQL 可能成功执行但没有删掉任何行。
+  const { data, error: checkError } = await supabase
+    .from('registrations')
+    .select('game_id')
+    .eq('game_id', gameId)
+    .eq('player_id', user.id)
+    .maybeSingle();
+  if (checkError) throw new Error('暂时无法确认退出结果，请刷新球局。');
+  if (data) throw new Error('报名仍在，暂时无法退出球局。');
+}
+
 export async function getSessionUser(): Promise<SessionUser | null> {
   if (isLocalMode()) {
     const raw = localStorage.getItem('yqj-demo-user');

@@ -10,6 +10,7 @@ import {
   dataMode,
   getSessionUser,
   joinGame,
+  leaveGame,
   listGames,
   onAuthChange,
   signIn,
@@ -54,6 +55,7 @@ export default function App() {
   const detailId = gameRoute.id;
   const [mode, setMode] = useState<DataMode>(dataMode());
   const [joiningId, setJoiningId] = useState<string | null>(null);
+  const [leavingId, setLeavingId] = useState<string | null>(null);
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [baseline, setBaseline] = useState<Plan | null>(null);
@@ -277,6 +279,39 @@ export default function App() {
     [user, notify, loadGames],
   );
 
+  const handleLeave = useCallback(
+    async (game: Game) => {
+      if (!user || leavingId) return;
+      setLeavingId(game.id);
+      try {
+        await leaveGame(game.id, user);
+        setGames((current) =>
+          current.map((item) =>
+            item.id === game.id
+              ? {
+                  ...item,
+                  registrations: item.registrations.filter(
+                    (registration) => registration.playerId !== user.id,
+                  ),
+                }
+              : item,
+          ),
+        );
+        if (activeGameId === game.id) {
+          setActiveGameId(null);
+          setBaseline(null);
+        }
+        notify('已退出球局');
+        await loadGames();
+      } catch (error) {
+        notify(error instanceof Error ? error.message : '退出失败，请重试');
+      } finally {
+        setLeavingId(null);
+      }
+    },
+    [user, leavingId, activeGameId, notify, loadGames],
+  );
+
   const handleAuth = useCallback(
     async (authMode: 'signin' | 'signup', email: string, password: string, nickname: string) => {
       if (authMode === 'signup') await signUp(email, password, nickname);
@@ -326,6 +361,8 @@ export default function App() {
             loading={!gamesLoaded}
             userId={user?.id}
             joining={joiningId === detailId}
+            leaving={leavingId === detailId}
+            onLeave={(game) => void handleLeave(game)}
             forecast={series}
             onJoin={(game, positions) => void handleJoin(game, positions)}
           />

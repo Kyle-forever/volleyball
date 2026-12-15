@@ -12,11 +12,22 @@ interface GameDetailsProps {
   loading: boolean;
   userId?: string;
   joining: boolean;
+  leaving: boolean;
+  onLeave: (game: Game) => void;
   forecast: HourlySeries | null;
   onJoin: (game: Game, positions: PositionId[]) => void;
 }
 
-export default function GameDetails({ game, loading, userId, joining, forecast, onJoin }: GameDetailsProps) {
+export default function GameDetails({
+  game,
+  loading,
+  userId,
+  joining,
+  leaving,
+  forecast,
+  onJoin,
+  onLeave,
+}: GameDetailsProps) {
   const [positions, setPositions] = useState<PositionId[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const gameId = game?.id;
@@ -131,22 +142,20 @@ export default function GameDetails({ game, loading, userId, joining, forecast, 
                 <small aria-live="polite">已选 {positions.length} 个</small>
               </fieldset>
             )}
-            <button
-              type="button"
-              className="btn primary"
-              disabled={joined || full || closed || joining || (needsPositions && positions.length < 2)}
-              onClick={() => onJoin(game, sport === 'volleyball' ? positions : [])}
-            >
-              {joined
-                ? '已加入球局'
-                : joining
-                  ? '报名中…'
-                  : full
-                    ? '已满员'
-                    : closed
-                      ? '报名已关闭'
-                      : '加入球局'}
-            </button>
+            {joined ? (
+              <button type="button" className="btn" disabled={leaving} onClick={() => onLeave(game)}>
+                {leaving ? '正在退出…' : '退出球局'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn primary"
+                disabled={full || closed || joining || leaving || (needsPositions && positions.length < 2)}
+                onClick={() => onJoin(game, sport === 'volleyball' ? positions : [])}
+              >
+                {joining ? '报名中…' : full ? '已满员' : closed ? '报名已关闭' : '加入球局'}
+              </button>
+            )}
           </div>
         </div>
 
