@@ -4,6 +4,8 @@ import { formatTime } from '../domain/draft';
 import { SPORTS } from '../domain/sports';
 import { estimateFeasibility } from '../domain/feasibility';
 import { assessWeather, sliceWindow, type HourlySeries } from '../domain/weather';
+import { GameManagement } from './GameManagement';
+import type { GameManagementAction } from '../data/gameManagement';
 import { GameFeasibility } from './GameFeasibility';
 import { COURT_LABELS, POSITION_LABELS, VOLLEYBALL_SIGNUP_POSITIONS, type PositionId } from '../domain/types';
 
@@ -14,6 +16,7 @@ interface GameDetailsProps {
   joining: boolean;
   leaving: boolean;
   onLeave: (game: Game) => void;
+  manage?: (game: Game, action: GameManagementAction) => Promise<void>;
   forecast: HourlySeries | null;
   onJoin: (game: Game, positions: PositionId[]) => void;
 }
@@ -27,6 +30,7 @@ export default function GameDetails({
   forecast,
   onJoin,
   onLeave,
+  manage,
 }: GameDetailsProps) {
   const [positions, setPositions] = useState<PositionId[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -53,6 +57,7 @@ export default function GameDetails({
   const joined = game.registrations.some((player) => player.playerId === userId);
   const full = seats === 0 || game.status === 'full';
   const closed = game.status !== 'open' && !full;
+  const canManage = manage && userId === game.hostId && (game.status === 'open' || game.status === 'full');
   const needsPositions = sport === 'volleyball' && !joined && !full && !closed;
   const estimate = estimateFeasibility({
     sport,
@@ -193,6 +198,7 @@ export default function GameDetails({
           </ul>
         )}
       </section>
+      {canManage && <GameManagement game={game} manage={(action) => manage(game, action)} />}
       {!closed && <GameFeasibility estimate={estimate} signedIn={Boolean(userId)} />}
     </section>
   );

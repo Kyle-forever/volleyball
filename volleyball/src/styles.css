@@ -1564,3 +1564,43 @@ textarea:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.game-management {
+  margin-top: 16px;
+  padding: 14px clamp(14px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.game-management summary {
+  cursor: pointer;
+  color: var(--lime-ink);
+  font-weight: 800;
+}
+
+.game-management-content {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.game-management-content p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.game-management-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.game-management-danger:not(:disabled) {
+  color: var(--bad);
+}
+
+.game-management-disband {
+  justify-self: start;
+  margin-top: 6px;
+}

@@ -21,6 +21,7 @@ import {
   type Game,
   type SessionUser,
 } from './data/games';
+import { manageGame, type GameManagementAction } from './data/gameManagement';
 import { parseIntent } from './data/intent';
 import { fetchForecast, type CurrentWeather } from './data/weather';
 import { createDefaultDraft, sportDefaults, validateDraft } from './domain/draft';
@@ -312,6 +313,48 @@ export default function App() {
     [user, leavingId, activeGameId, notify, loadGames],
   );
 
+  const handleManage = useCallback(
+    async (game: Game, action: GameManagementAction) => {
+      if (mode !== 'cloud' || !user || game.hostId !== user.id) {
+        notify('只有当前房主可以管理球局');
+        return;
+      }
+      try {
+        await manageGame(game.id, action);
+        if (action.type === 'disband') {
+          setGames((current) => current.filter((item) => item.id !== game.id));
+          if (activeGameId === game.id) {
+            setActiveGameId(null);
+            setBaseline(null);
+          }
+          if (gameFromLocation().id === game.id) window.location.hash = '#games';
+          notify('球局已解散');
+        } else {
+          setGames((current) =>
+            current.map((item) => {
+              if (item.id !== game.id) return item;
+              if (action.type === 'transfer') return { ...item, hostId: action.playerId };
+              const registrations = item.registrations.filter(
+                (player) => player.playerId !== action.playerId,
+              );
+              return {
+                ...item,
+                registrations,
+                status:
+                  item.status === 'full' && registrations.length < item.maxPlayers ? 'open' : item.status,
+              };
+            }),
+          );
+          notify(action.type === 'transfer' ? '房主已转让' : '已移出球友');
+        }
+        await loadGames();
+      } catch (cause) {
+        notify(cause instanceof Error ? cause.message : '管理操作失败，请重试');
+      }
+    },
+    [mode, user, activeGameId, loadGames, notify],
+  );
+
   const handleAuth = useCallback(
     async (authMode: 'signin' | 'signup', email: string, password: string, nickname: string) => {
       if (authMode === 'signup') await signUp(email, password, nickname);
@@ -363,6 +406,7 @@ export default function App() {
             joining={joiningId === detailId}
             leaving={leavingId === detailId}
             onLeave={(game) => void handleLeave(game)}
+            manage={mode === 'cloud' ? handleManage : undefined}
             forecast={series}
             onJoin={(game, positions) => void handleJoin(game, positions)}
           />
