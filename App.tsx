@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
-import { GameDetails } from './components/GameDetails';
 import { GameList } from './components/GameList';
 import { Header } from './components/Header';
 import { Planner } from './components/Planner';
@@ -12,6 +11,7 @@ import {
   dataMode,
   getSessionUser,
   joinGame,
+  leaveGame,
   listGames,
   onAuthChange,
   signIn,
@@ -22,16 +22,24 @@ import {
   type Game,
   type SessionUser,
 } from './data/games';
+import { manageGame, type GameManagementAction } from './data/gameManagement';
 import { parseIntent } from './data/intent';
 import { fetchForecast, type CurrentWeather } from './data/weather';
 import { createDefaultDraft, sportDefaults, validateDraft } from './domain/draft';
 import { diffPlans } from './domain/diff';
 import { mergeIntent, type IntentResult } from './domain/intent';
 import { buildPlan, mergePlayers } from './domain/plan';
-import type { Draft, PlayerInput, Plan, PositionId } from './domain/types';
+import {
+  VOLLEYBALL_SIGNUP_POSITIONS,
+  type Draft,
+  type PlayerInput,
+  type Plan,
+  type PositionId,
+} from './domain/types';
 import { assessWeather, findAlternativeWindows, sliceWindow, type HourlySeries } from './domain/weather';
 
 const GameChat = lazy(() => import('./components/GameChat'));
+const GameDetails = lazy(() => import('./components/GameDetails'));
 
 function gameFromLocation() {
   const hash = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.hash.slice(1));
@@ -50,6 +58,7 @@ export default function App() {
   const detailId = gameRoute.id;
   const [mode, setMode] = useState<DataMode>(dataMode());
   const [joiningId, setJoiningId] = useState<string | null>(null);
+  const [leavingId, setLeavingId] = useState<string | null>(null);
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [baseline, setBaseline] = useState<Plan | null>(null);
@@ -133,7 +142,11 @@ export default function App() {
     return activeGame.registrations.map((registration, index) => ({
       id: registration.playerId || `reg-${index}`,
       name: registration.name,
-      positions: registration.position ? [registration.position] : ['flexible'],
+      positions: registration.positions?.length
+        ? registration.positions
+        : registration.position
+          ? [registration.position]
+          : ['flexible'],
       skill: 3,
       source: 'registration' as const,
     }));
@@ -226,15 +239,22 @@ export default function App() {
   }, [draft, plan, user, notify, loadGames]);
 
   const handleJoin = useCallback(
-    async (game: Game, position: PositionId | null) => {
+    async (game: Game, positions: PositionId[]) => {
       if (!user) {
         setAuthOpen(true);
         notify('先登录，再报名球局');
         return;
       }
+      if (
+        (game.sport ?? 'volleyball') === 'volleyball' &&
+        VOLLEYBALL_SIGNUP_POSITIONS.filter((id) => positions.includes(id)).length < 2
+      ) {
+        notify('请至少选择两个排球位置');
+        return;
+      }
       setJoiningId(game.id);
       try {
-        await joinGame(game.id, user, position);
+        await joinGame(game.id, user, positions);
         notify('报名成功');
         const sport = game.sport ?? 'volleyball';
         setDraft((previous) => ({
@@ -260,6 +280,81 @@ export default function App() {
       }
     },
     [user, notify, loadGames],
+  );
+
+  const handleLeave = useCallback(
+    async (game: Game) => {
+      if (!user || leavingId) return;
+      setLeavingId(game.id);
+      try {
+        await leaveGame(game.id, user);
+        setGames((current) =>
+          current.map((item) =>
+            item.id === game.id
+              ? {
+                  ...item,
+                  registrations: item.registrations.filter(
+                    (registration) => registration.playerId !== user.id,
+                  ),
+                }
+              : item,
+          ),
+        );
+        if (activeGameId === game.id) {
+          setActiveGameId(null);
+          setBaseline(null);
+        }
+        notify('已退出球局');
+        await loadGames();
+      } catch (error) {
+        notify(error instanceof Error ? error.message : '退出失败，请重试');
+      } finally {
+        setLeavingId(null);
+      }
+    },
+    [user, leavingId, activeGameId, notify, loadGames],
+  );
+
+  const handleManage = useCallback(
+    async (game: Game, action: GameManagementAction) => {
+      if (mode !== 'cloud' || !user || game.hostId !== user.id) {
+        notify('只有当前房主可以管理球局');
+        return;
+      }
+      try {
+        await manageGame(game.id, action);
+        if (action.type === 'disband') {
+          setGames((current) => current.filter((item) => item.id !== game.id));
+          if (activeGameId === game.id) {
+            setActiveGameId(null);
+            setBaseline(null);
+          }
+          if (gameFromLocation().id === game.id) window.location.hash = '#games';
+          notify('球局已解散');
+        } else {
+          setGames((current) =>
+            current.map((item) => {
+              if (item.id !== game.id) return item;
+              if (action.type === 'transfer') return { ...item, hostId: action.playerId };
+              const registrations = item.registrations.filter(
+                (player) => player.playerId !== action.playerId,
+              );
+              return {
+                ...item,
+                registrations,
+                status:
+                  item.status === 'full' && registrations.length < item.maxPlayers ? 'open' : item.status,
+              };
+            }),
+          );
+          notify(action.type === 'transfer' ? '房主已转让' : '已移出球友');
+        }
+        await loadGames();
+      } catch (cause) {
+        notify(cause instanceof Error ? cause.message : '管理操作失败，请重试');
+      }
+    },
+    [mode, user, activeGameId, loadGames, notify],
   );
 
   const handleAuth = useCallback(
@@ -305,14 +400,20 @@ export default function App() {
       )}
 
       {detailId && !gameRoute.chat && (
-        <GameDetails
-          key={detailId}
-          game={detailGame}
-          loading={!gamesLoaded}
-          userId={user?.id}
-          joining={joiningId === detailId}
-          onJoin={(game, position) => void handleJoin(game, position)}
-        />
+        <Suspense fallback={<p className="game-detail">正在加载球局…</p>}>
+          <GameDetails
+            key={detailId}
+            game={detailGame}
+            loading={!gamesLoaded}
+            userId={user?.id}
+            joining={joiningId === detailId}
+            leaving={leavingId === detailId}
+            onLeave={(game) => void handleLeave(game)}
+            manage={mode === 'cloud' ? handleManage : undefined}
+            forecast={series}
+            onJoin={(game, positions) => void handleJoin(game, positions)}
+          />
+        </Suspense>
       )}
 
       <div hidden={Boolean(detailId)}>
