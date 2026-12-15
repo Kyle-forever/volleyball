@@ -24,7 +24,7 @@ describe('运动母页面', () => {
       expect(html).toContain(`>${label}<`);
     }
     for (const art of ['volleyball', 'football', 'basketball', 'table-tennis', 'tennis', 'badminton']) {
-      expect(html).toContain(`images/sports/${art}.png`);
+      expect(html).toContain(`images/sports/${art}.png?v=2`);
     }
     expect(html).not.toContain('sport-card__go');
     expect(html).not.toContain('sport-card__tagline');

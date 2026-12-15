@@ -17,7 +17,7 @@ const SPORT_ART: Record<SportId, string> = {
 
 function sportArtUrl(sport: SportId) {
   const base = import.meta.env.BASE_URL || '/';
-  return `${base}images/sports/${SPORT_ART[sport]}.png`;
+  return `${base}images/sports/${SPORT_ART[sport]}.png?v=2`;
 }
 
 /** 运动母页面：先收拢兴趣，再进入对应运动的子页面。 */
