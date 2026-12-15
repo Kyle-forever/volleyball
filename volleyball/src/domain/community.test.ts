@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   COMMUNITY_COMMENT_MAX,
   escapePostgrestPattern,
+  filterForumPosts,
   friendshipState,
   normalizeCommunitySearch,
+  normalizePostSearch,
   otherUserId,
   validateCommunityComment,
   validateCommunityMessage,
@@ -47,5 +49,28 @@ describe('community domain', () => {
     expect(friendshipState('me', 'me', edges)).toBe('none');
     expect(friendshipState('me', 'stranger', edges)).toBe('none');
     expect(otherUserId(edges[2], 'me')).toBe('zhou');
+  });
+
+  it('filters posts by owner and keyword', () => {
+    const posts = [
+      {
+        authorId: 'me',
+        title: '今晚垫球训练',
+        body: '东侧排球场见',
+        author: { username: 'yaskarui', nickname: '亚斯卡鲁伊' },
+      },
+      {
+        authorId: 'lin',
+        title: '羽毛球拍推荐',
+        body: '预算两百左右',
+        author: { username: 'linyi', nickname: '林一' },
+      },
+    ];
+    expect(normalizePostSearch('  垫球   训练  ')).toBe('垫球 训练');
+    expect(filterForumPosts(posts, 'me', { mine: false, query: '' })).toHaveLength(2);
+    expect(filterForumPosts(posts, 'me', { mine: true, query: '' })).toEqual([posts[0]]);
+    expect(filterForumPosts(posts, 'me', { mine: false, query: '羽毛球' })).toEqual([posts[1]]);
+    expect(filterForumPosts(posts, 'me', { mine: false, query: '林一' })).toEqual([posts[1]]);
+    expect(filterForumPosts(posts, 'me', { mine: false, query: '不存在' })).toEqual([]);
   });
 });

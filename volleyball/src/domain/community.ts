@@ -6,6 +6,7 @@ export const COMMUNITY_COMMENT_MAX = 500;
 export const COMMUNITY_MESSAGE_MAX = 500;
 export const COMMUNITY_SEARCH_MAX = 24;
 export const COMMUNITY_SEARCH_LIMIT = 12;
+export const POST_SEARCH_MAX = 60;
 
 export type FriendshipStatus = 'pending' | 'accepted';
 
@@ -70,4 +71,30 @@ export function friendshipState(viewerId: string, targetId: string, edges: Frien
 
 export function escapePostgrestPattern(raw: string): string {
   return raw.replace(/[\\%_]/g, '\\$&');
+}
+
+export function normalizePostSearch(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ').slice(0, POST_SEARCH_MAX);
+}
+
+export interface ForumPostFilterInput {
+  authorId: string;
+  title: string;
+  body: string;
+  author: { username: string; nickname: string };
+}
+
+export function filterForumPosts<T extends ForumPostFilterInput>(
+  posts: T[],
+  viewerId: string,
+  options: { mine: boolean; query: string },
+): T[] {
+  const needle = normalizePostSearch(options.query).toLowerCase();
+  return posts.filter((post) => {
+    if (options.mine && post.authorId !== viewerId) return false;
+    if (!needle) return true;
+    return [post.title, post.body, post.author.username, post.author.nickname].some((value) =>
+      value.toLowerCase().includes(needle),
+    );
+  });
 }

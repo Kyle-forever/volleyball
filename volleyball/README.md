@@ -31,11 +31,11 @@
 | GPS 距离       | 浏览器定位计算到各球场距离，按距离推荐/排序；失败自动回退手动选择           | `src/data/geolocation.ts`、`src/domain/geo.ts`、`src/components/GameList.tsx` |
 | 自定义场地数量 | 草稿与发布支持设置最多同时开 1—6 块场地，超出命名球场的部分按虚拟槽位排轮换 | `src/domain/draft.ts`、`src/domain/plan.ts`、`src/components/Planner.tsx`     |
 | 个人中心       | 从“我的”或右上角头像进入，查看我发起/我报名的球局统计与列表，编辑昵称、水平和位置偏好，上传头像与背景图 | `src/components/ProfileCenter.tsx`、`src/domain/profile.ts`、`src/data/games.ts` |
-| 球友社区与球友 | 顶部“社区”进入论坛发帖/评论/点赞；顶部“球友”进入球友搜索、好友申请与私信 | `src/components/CommunityModal.tsx`、`src/domain/community.ts`、`src/data/community.ts` |
+| 球友社区与球友 | 顶部“社区”进入论坛发帖/评论/点赞，支持查看我的帖子和搜索帖子；顶部“球友”进入球友搜索、好友申请与私信；顶部“球友/社区”显示好友申请与评论消息提醒 | `src/components/CommunityModal.tsx`、`src/domain/community.ts`、`src/data/community.ts` |
 
 ## 多运动版上线
 
-1. 在已有的 Supabase 项目中按顺序执行 `supabase/migrations/` 下所有迁移（`202612150001_multi_sport.sql`、`202612150003_*.sql`、`202612150004_multi_position_signup.sql`、`202612150005_court_type.sql`、`202612150006_game_host_controls.sql`、`202612150007_username_login.sql`、`202612150008_*.sql`、`202612150009_profile_images.sql`、`202612150010_community.sql`）；或在全新项目中执行幂等的 `supabase/schema.sql` 与迁移，或直接执行 `supabase/setup.sql`。原有球局默认为排球，所有报名保留。
+1. 在已有的 Supabase 项目中按顺序执行 `supabase/migrations/` 下所有迁移（`202612150001_multi_sport.sql`、`202612150003_*.sql`、`202612150004_multi_position_signup.sql`、`202612150005_court_type.sql`、`202612150006_game_host_controls.sql`、`202612150007_username_login.sql`、`202612150008_*.sql`、`202612150009_profile_images.sql`、`202612150010_community.sql`、`202612150011_community_notifications.sql`）；或在全新项目中执行幂等的 `supabase/schema.sql` 与迁移，或直接执行 `supabase/setup.sql`。原有球局默认为排球，所有报名保留。
 2. 用 `supabase/functions/parse-intent/index.ts` 更新 Edge Function，使大模型提示覆盖六种运动、多位置报名与自定义场地数量。沿用现有 Secrets 和鉴权配置。
 3. 在 GitHub Pages 部署此版本。新运动的场地名称由创建者填写，排球仍使用原来的三个场地。
 
@@ -57,6 +57,9 @@
 - 顶部“球友”入口需要登录，打开后包含“球友”和“私信”两个栏目：可按账户名或昵称搜索用户、发送好友申请，收到申请后可同意或拒绝；互为好友后可发送私信。
 - 云端数据存放在 `forum_posts`、`forum_comments`、`forum_post_likes`、`friendships`、`direct_messages` 表中，开启 RLS 限制写入权限，私信仅好友之间可发送；本地演示模式使用浏览器 localStorage 模拟数据。
 - 迁移 `202612150010_community.sql` 需先在 Supabase SQL Editor 执行；若提示社区功能尚未启用，就是尚未执行该迁移。
+- 论坛支持在「全部帖子 / 我的帖子」之间切换，并可按标题、正文或作者搜索帖子（在当前已加载的帖子中筛选）。
+- 顶部“球友”显示待处理的好友申请数量，“社区”显示自己帖子收到的未读评论数量；社区弹窗里的“评论消息”区会列出最近评论，打开后自动标记为已读。
+- 评论已读状态存放在 `community_comment_reads` 表，需要先执行迁移 `202612150011_community_notifications.sql`；若提示消息提醒尚未启用，就是尚未执行该迁移。
 
 ### 本地动作复盘说明
 
@@ -158,11 +161,12 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 - `forum_posts` / `forum_comments` / `forum_post_likes`：社区帖子、评论与点赞；
 - `friendships`：好友申请与好友关系；
 - `direct_messages`：好友私信与已读时间；
+- `community_comment_reads`：当前用户最后一次查看评论消息的时间；
 - `join_game()`：`select ... for update` 锁行，保证并发报名不超员。
 
 ## 测试与质量
 
-- 90 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验与首屏渲染；
+- 93 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选与首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 

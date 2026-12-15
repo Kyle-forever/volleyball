@@ -81,6 +81,21 @@ export interface Conversation {
   unread: number;
 }
 
+export interface ForumNotification {
+  id: string;
+  postId: string;
+  postTitle: string;
+  actor: CommunityUser;
+  body: string;
+  createdAt: string;
+  unread: boolean;
+}
+
+export interface CommunityBadges {
+  comments: number;
+  friendRequests: number;
+}
+
 interface RawCommunityUser {
   id?: string;
   username?: string | null;
@@ -138,6 +153,7 @@ const DEMO_USERS_KEY = 'yqj-demo-community-users-v1';
 const DEMO_FORUM_KEY = 'yqj-demo-forum-v1';
 const DEMO_FRIENDS_KEY = 'yqj-demo-friendships-v1';
 const DEMO_MESSAGES_KEY = 'yqj-demo-direct-messages-v1';
+const DEMO_COMMENT_READ_PREFIX = 'yqj-demo-community-comment-read-v1:';
 const DEMO_SEARCH_LIMIT = 12;
 
 const DEMO_PEERS: CommunityUser[] = [
@@ -262,7 +278,16 @@ function seedDemoPosts(self: CommunityUser): ForumPost[] {
       body: '我们这边有 6 个人，想找一支队伍周末打场友谊赛，地点可以商量。',
       createdAt: isoAgo(11),
       updatedAt: isoAgo(11),
-      comments: [],
+      comments: [
+        {
+          id: 'demo-comment-3',
+          postId: 'demo-post-3',
+          authorId: lin.id,
+          author: lin,
+          body: '加我一个，周末有空。',
+          createdAt: isoAgo(0.5),
+        },
+      ],
       likes: [],
     },
   ];
@@ -701,6 +726,47 @@ function demoMarkConversationRead(viewer: SessionUser, peerId: string): void {
   );
 }
 
+function demoCommentReadKey(viewerId: string): string {
+  return `${DEMO_COMMENT_READ_PREFIX}${viewerId}`;
+}
+
+function demoListForumNotifications(viewer: SessionUser): ForumNotification[] {
+  const snapshot = loadDemo(viewer);
+  const lastRead = readDemo<string>(demoCommentReadKey(viewer.id));
+  return snapshot.posts
+    .filter((post) => post.authorId === viewer.id)
+    .flatMap((post) =>
+      post.comments
+        .filter((comment) => comment.authorId !== viewer.id)
+        .map((comment) => ({
+          id: comment.id,
+          postId: post.id,
+          postTitle: post.title,
+          actor: comment.author,
+          body: comment.body,
+          createdAt: comment.createdAt,
+          unread: !lastRead || comment.createdAt > lastRead,
+        })),
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+function demoMarkForumNotificationsRead(viewer: SessionUser): void {
+  writeDemo(demoCommentReadKey(viewer.id), new Date().toISOString());
+}
+
+function notificationError(
+  error: { code?: string | null; message?: string | null } | null | undefined,
+  fallback: string,
+): Error {
+  if (error?.code === 'PGRST205' || error?.code === '42P01') {
+    return new Error(
+      '消息提醒功能尚未启用：请先在 Supabase SQL Editor 执行 202612150011_community_notifications.sql。',
+    );
+  }
+  return communityError(error, fallback);
+}
+
 export async function listForumPosts(viewer: SessionUser): Promise<ForumPost[]> {
   const client = cloudClient();
   if (!client) return demoListForumPosts(viewer);
@@ -711,6 +777,81 @@ export async function listForumPosts(viewer: SessionUser): Promise<ForumPost[]> 
     .limit(100);
   if (error) throw communityError(error, '帖子加载失败');
   return ((data ?? []) as unknown as RawForumPost[]).map(mapForumPost);
+}
+
+export async function listForumNotifications(viewer: SessionUser): Promise<ForumNotification[]> {
+  const client = cloudClient();
+  if (!client) return demoListForumNotifications(viewer);
+  const [postsResult, readResult] = await Promise.all([
+    client
+      .from('forum_posts')
+      .select(POST_COLUMNS)
+      .eq('author_id', viewer.id)
+      .order('created_at', { ascending: false })
+      .limit(100),
+    client.from('community_comment_reads').select('last_read_at').eq('user_id', viewer.id).maybeSingle(),
+  ]);
+  if (postsResult.error) throw communityError(postsResult.error, '评论消息加载失败');
+  if (readResult.error) throw notificationError(readResult.error, '评论消息加载失败');
+  const lastRead = (readResult.data as { last_read_at?: string | null } | null)?.last_read_at ?? null;
+  return ((postsResult.data ?? []) as unknown as RawForumPost[])
+    .flatMap((raw) => {
+      const post = mapForumPost(raw);
+      return post.comments
+        .filter((comment) => comment.authorId !== viewer.id)
+        .map((comment) => ({
+          id: comment.id,
+          postId: post.id,
+          postTitle: post.title,
+          actor: comment.author,
+          body: comment.body,
+          createdAt: comment.createdAt,
+          unread: !lastRead || comment.createdAt > lastRead,
+        }));
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 30);
+}
+
+export async function markForumNotificationsRead(viewer: SessionUser): Promise<void> {
+  const client = cloudClient();
+  if (!client) {
+    demoMarkForumNotificationsRead(viewer);
+    return;
+  }
+  const now = new Date().toISOString();
+  const { error } = await client
+    .from('community_comment_reads')
+    .upsert({ user_id: viewer.id, last_read_at: now, updated_at: now }, { onConflict: 'user_id' });
+  if (error) throw notificationError(error, '更新消息状态失败');
+}
+
+export async function getCommunityBadges(viewer: SessionUser): Promise<CommunityBadges> {
+  let comments: number;
+  try {
+    const notifications = await listForumNotifications(viewer);
+    comments = notifications.filter((notification) => notification.unread).length;
+  } catch {
+    comments = 0;
+  }
+
+  let friendRequests: number;
+  try {
+    const client = cloudClient();
+    if (!client) {
+      friendRequests = loadDemo(viewer).friends.filter(
+        (record) => record.status === 'pending' && record.addresseeId === viewer.id,
+      ).length;
+    } else {
+      const records = await cloudFriendshipRecords(client, viewer.id);
+      friendRequests = records.filter(
+        (record) => record.status === 'pending' && record.addresseeId === viewer.id,
+      ).length;
+    }
+  } catch {
+    friendRequests = 0;
+  }
+  return { comments, friendRequests };
 }
 
 export async function createForumPost(viewer: SessionUser, sport: SportId, title: string, body: string): Promise<void> {

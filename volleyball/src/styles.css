@@ -4102,6 +4102,114 @@ textarea:focus-visible {
   font-size: 10px;
 }
 
+.link-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 3px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--orange);
+  color: #fffdf8;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.community-notifications {
+  gap: 8px;
+}
+
+.community-notifications-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.community-notifications-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.community-notification-list {
+  display: grid;
+  gap: 6px;
+  max-height: 170px;
+  overflow-y: auto;
+}
+
+.community-notification {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 12px;
+}
+
+.community-notification.is-unread {
+  border-color: #b96b4f80;
+  background: #fff8f0;
+}
+
+.community-notification p {
+  margin: 0;
+  line-height: 1.55;
+  word-break: break-word;
+}
+
+.community-notification strong {
+  margin-right: 2px;
+}
+
+.community-notification time {
+  padding-top: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.community-post-tools {
+  display: grid;
+  gap: 8px;
+}
+
+.community-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.community-filter {
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.community-filter:hover {
+  border-color: var(--lime-ink);
+  color: var(--ink);
+}
+
+.community-filter.is-active {
+  border-color: var(--lime-ink);
+  background: var(--court);
+  color: var(--dark);
+}
+
 @media (max-width: 640px) {
   .community-back {
     padding: 10px;
@@ -4142,5 +4250,13 @@ textarea:focus-visible {
   .community-message-form .btn,
   .community-search .btn {
     width: 100%;
+  }
+
+  .community-notification {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .community-notification time {
+    grid-column: 2;
   }
 }

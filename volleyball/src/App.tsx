@@ -27,6 +27,7 @@ import {
   type SessionUser,
 } from './data/games';
 import { manageGame, type GameManagementAction } from './data/gameManagement';
+import { getCommunityBadges, type CommunityBadges } from './data/community';
 import { getCurrentCoords } from './data/geolocation';
 import { parseIntent } from './data/intent';
 import { clearSession, loadSession, saveSession } from './data/sessionStore';
@@ -83,6 +84,7 @@ export default function App() {
   const [communityOpen, setCommunityOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [poseOpen, setPoseOpen] = useState(false);
+  const [badges, setBadges] = useState<CommunityBadges>({ comments: 0, friendRequests: 0 });
   const [toast, setToast] = useState('');
   const [coords, setCoords] = useState<Coords | null>(null);
   const [locating, setLocating] = useState(false);
@@ -93,6 +95,37 @@ export default function App() {
   const [weatherError, setWeatherError] = useState('');
 
   const notify = useCallback((message: string) => setToast(message), []);
+
+  const refreshCommunityBadges = useCallback(async () => {
+    if (!user) {
+      setBadges({ comments: 0, friendRequests: 0 });
+      return;
+    }
+    try {
+      setBadges(await getCommunityBadges(user));
+    } catch {
+      setBadges({ comments: 0, friendRequests: 0 });
+    }
+  }, [user]);
+
+  const handleBadgesChange = useCallback(() => {
+    void refreshCommunityBadges();
+  }, [refreshCommunityBadges]);
+
+  useEffect(() => {
+    if (!user) {
+      setBadges({ comments: 0, friendRequests: 0 });
+      return;
+    }
+    void refreshCommunityBadges();
+    const timer = window.setInterval(() => void refreshCommunityBadges(), 60000);
+    const onFocus = () => void refreshCommunityBadges();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [user, refreshCommunityBadges]);
 
   useEffect(() => {
     if (!toast) return;
@@ -647,6 +680,8 @@ export default function App() {
         onProfile={handleOpenProfile}
         onSwitchSport={selectedSport ? handleSwitchSport : undefined}
         onHome={selectedSport || detailId ? handleSwitchSport : undefined}
+        friendRequests={user ? badges.friendRequests : 0}
+        commentNotifications={user ? badges.comments : 0}
       />
 
       {selectedSport === null ? (
@@ -762,7 +797,11 @@ export default function App() {
             </div>
           }
         >
-          <CommunityModal user={user} onClose={() => setCommunityOpen(false)} />
+          <CommunityModal
+            user={user}
+            onClose={() => setCommunityOpen(false)}
+            onBadgesChange={handleBadgesChange}
+          />
         </Suspense>
       )}
       {friendsOpen && user && (
@@ -773,7 +812,11 @@ export default function App() {
             </div>
           }
         >
-          <FriendsModal user={user} onClose={() => setFriendsOpen(false)} />
+          <FriendsModal
+            user={user}
+            onClose={() => setFriendsOpen(false)}
+            onBadgesChange={handleBadgesChange}
+          />
         </Suspense>
       )}
       {profileOpen && user && (

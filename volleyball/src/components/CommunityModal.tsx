@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   COMMUNITY_COMMENT_MAX,
   COMMUNITY_MESSAGE_MAX,
   POST_BODY_MAX,
+  POST_SEARCH_MAX,
   POST_TITLE_MAX,
+  filterForumPosts,
+  normalizePostSearch,
   validateCommunityComment,
   validateCommunityMessage,
   validateCommunitySearch,
@@ -18,9 +21,11 @@ import {
   deleteForumPost,
   listConversations,
   listDirectMessages,
+  listForumNotifications,
   listForumPosts,
   listFriendships,
   markConversationRead,
+  markForumNotificationsRead,
   removeFriendship,
   respondFriendRequest,
   searchCommunityUsers,
@@ -31,6 +36,7 @@ import {
   type Conversation,
   type DirectMessage,
   type ForumPost,
+  type ForumNotification,
   type FriendshipData,
   type UserSearchResult,
 } from '../data/community';
@@ -40,12 +46,21 @@ interface CommunityModalProps {
   user: SessionUser;
   onClose: () => void;
   view?: 'community' | 'friends';
+  onBadgesChange?: () => void;
 }
 
 type CommunityTab = 'forum' | 'friends' | 'messages';
 
-export function FriendsModal({ user, onClose }: { user: SessionUser; onClose: () => void }) {
-  return <CommunityModal user={user} onClose={onClose} view="friends" />;
+export function FriendsModal({
+  user,
+  onClose,
+  onBadgesChange,
+}: {
+  user: SessionUser;
+  onClose: () => void;
+  onBadgesChange?: () => void;
+}) {
+  return <CommunityModal user={user} onClose={onClose} view="friends" onBadgesChange={onBadgesChange} />;
 }
 
 function errorMessage(error: unknown): string {
@@ -87,7 +102,7 @@ function friendStateLabel(state: UserSearchResult['state']): string {
   return '尚未添加';
 }
 
-export function CommunityModal({ user, onClose, view = 'community' }: CommunityModalProps) {
+export function CommunityModal({ user, onClose, view = 'community', onBadgesChange }: CommunityModalProps) {
   const isFriendsView = view === 'friends';
   const [tab, setTab] = useState<CommunityTab>(isFriendsView ? 'friends' : 'forum');
 
@@ -97,6 +112,8 @@ export function CommunityModal({ user, onClose, view = 'community' }: CommunityM
   const [postSport, setPostSport] = useState<SportId>('volleyball');
   const [postTitle, setPostTitle] = useState('');
   const [postBody, setPostBody] = useState('');
+  const [postQuery, setPostQuery] = useState('');
+  const [postFilter, setPostFilter] = useState<'all' | 'mine'>('all');
   const [posting, setPosting] = useState(false);
   const [composerError, setComposerError] = useState<string | null>(null);
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
@@ -104,6 +121,8 @@ export function CommunityModal({ user, onClose, view = 'community' }: CommunityM
   const [postBusyId, setPostBusyId] = useState<string | null>(null);
   const [likeBusyId, setLikeBusyId] = useState<string | null>(null);
   const [forumBusyError, setForumBusyError] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<ForumNotification[]>([]);
+  const [notificationsError, setNotificationsError] = useState<string | null>(null);
 
   const [friendsData, setFriendsData] = useState<FriendshipData | null>(null);
   const [friendsLoading, setFriendsLoading] = useState(true);
@@ -162,6 +181,25 @@ export function CommunityModal({ user, onClose, view = 'community' }: CommunityM
     }
   }, [user]);
 
+  const refreshNotifications = useCallback(async () => {
+    setNotificationsError(null);
+    try {
+      const list = await listForumNotifications(user);
+      setNotifications(list);
+      if (list.some((notification) => notification.unread)) {
+        try {
+          await markForumNotificationsRead(user);
+          setNotifications((current) => current.map((notification) => ({ ...notification, unread: false })));
+          onBadgesChange?.();
+        } catch {
+          /* 已读标记失败不阻断查看评论消息 */
+        }
+      }
+    } catch (error) {
+      setNotificationsError(errorMessage(error));
+    }
+  }, [user, onBadgesChange]);
+
   useEffect(() => {
     if (isFriendsView) {
       void refreshFriends();
@@ -169,7 +207,8 @@ export function CommunityModal({ user, onClose, view = 'community' }: CommunityM
       return;
     }
     void refreshForum();
-  }, [isFriendsView, refreshForum, refreshFriends, refreshConversations]);
+    void refreshNotifications();
+  }, [isFriendsView, refreshForum, refreshFriends, refreshConversations, refreshNotifications]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -324,6 +363,7 @@ export function CommunityModal({ user, onClose, view = 'community' }: CommunityM
     try {
       await action();
       await refreshFriends();
+      onBadgesChange?.();
       if (searched && query.trim()) {
         try {
           setResults(await searchCommunityUsers(user, query));
@@ -383,6 +423,11 @@ export function CommunityModal({ user, onClose, view = 'community' }: CommunityM
 
   const incomingCount = friendsData?.incoming.length ?? 0;
   const unreadCount = conversations.reduce((total, item) => total + item.unread, 0);
+  const commentUnreadCount = notifications.filter((notification) => notification.unread).length;
+  const visiblePosts = useMemo(
+    () => filterForumPosts(posts, user.id, { mine: postFilter === 'mine', query: normalizePostSearch(postQuery) }),
+    [posts, user.id, postFilter, postQuery],
+  );
 
   return (
     <div
@@ -504,6 +549,75 @@ export function CommunityModal({ user, onClose, view = 'community' }: CommunityM
                 {composerError && <p className="community-error">{composerError}</p>}
               </form>
 
+              <section className="community-section community-notifications">
+                <div className="community-notifications-head">
+                  <h3>
+                    评论消息
+                    {commentUnreadCount > 0 && <span className="community-badge">{commentUnreadCount}</span>}
+                  </h3>
+                  <button type="button" className="community-link" onClick={() => void refreshNotifications()}>
+                    刷新
+                  </button>
+                </div>
+                {notificationsError && (
+                  <div className="community-error-block">
+                    <p className="community-error">{notificationsError}</p>
+                    <button type="button" className="btn ghost" onClick={() => void refreshNotifications()}>
+                      重试
+                    </button>
+                  </div>
+                )}
+                {!notificationsError && notifications.length === 0 && (
+                  <p className="community-empty">还没有新的评论消息。</p>
+                )}
+                {notifications.length > 0 && (
+                  <div className="community-notification-list">
+                    {notifications.map((notification) => (
+                      <div
+                        key={notification.id}
+                        className={`community-notification${notification.unread ? ' is-unread' : ''}`}
+                      >
+                        <Avatar user={notification.actor} size="small" />
+                        <p>
+                          <strong>{notification.actor.nickname}</strong> 评论了你的帖子《
+                          {notification.postTitle}》：{notification.body}
+                        </p>
+                        <time>{formatCommunityTime(notification.createdAt)}</time>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <div className="community-post-tools">
+                <div className="community-filter-tabs" role="group" aria-label="帖子范围">
+                  <button
+                    type="button"
+                    className={`community-filter${postFilter === 'all' ? ' is-active' : ''}`}
+                    aria-pressed={postFilter === 'all'}
+                    onClick={() => setPostFilter('all')}
+                  >
+                    全部帖子
+                  </button>
+                  <button
+                    type="button"
+                    className={`community-filter${postFilter === 'mine' ? ' is-active' : ''}`}
+                    aria-pressed={postFilter === 'mine'}
+                    onClick={() => setPostFilter('mine')}
+                  >
+                    我的帖子
+                  </button>
+                </div>
+                <input
+                  className="community-input"
+                  aria-label="搜索帖子"
+                  placeholder="搜索标题、正文或作者"
+                  maxLength={POST_SEARCH_MAX}
+                  value={postQuery}
+                  onChange={(event) => setPostQuery(event.target.value)}
+                />
+              </div>
+
               {postsError && (
                 <div className="community-error-block">
                   <p className="community-error">{postsError}</p>
@@ -517,9 +631,14 @@ export function CommunityModal({ user, onClose, view = 'community' }: CommunityM
               {!postsLoading && !postsError && posts.length === 0 && (
                 <p className="community-empty">还没有帖子，来发布第一条吧。</p>
               )}
+              {!postsLoading && !postsError && posts.length > 0 && visiblePosts.length === 0 && (
+                <p className="community-empty">
+                  {postFilter === 'mine' ? '你还没有发布符合条件的帖子。' : '没有找到匹配的帖子。'}
+                </p>
+              )}
 
               <div className="community-posts">
-                {posts.map((post) => {
+                {visiblePosts.map((post) => {
                   const liked = post.likes.includes(user.id);
                   return (
                     <article key={post.id} className="community-post">

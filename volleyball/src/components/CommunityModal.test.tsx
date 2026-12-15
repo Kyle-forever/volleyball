@@ -11,6 +11,10 @@ describe('球友社区与球友弹窗', () => {
     expect(html).toContain('球友社区');
     expect(html).toContain('论坛');
     expect(html).toContain('发布帖子');
+    expect(html).toContain('评论消息');
+    expect(html).toContain('全部帖子');
+    expect(html).toContain('我的帖子');
+    expect(html).toContain('搜索帖子');
     expect(html).not.toContain('私信');
     expect(html).not.toContain('搜索球友');
   });

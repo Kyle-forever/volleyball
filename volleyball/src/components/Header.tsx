@@ -13,6 +13,8 @@ interface HeaderProps {
   onProfile?: () => void;
   onSwitchSport?: () => void;
   onHome?: () => void;
+  friendRequests?: number;
+  commentNotifications?: number;
 }
 
 export function Header({
@@ -26,6 +28,8 @@ export function Header({
   onProfile,
   onSwitchSport,
   onHome,
+  friendRequests = 0,
+  commentNotifications = 0,
 }: HeaderProps) {
   return (
     <header className="top">
@@ -46,10 +50,20 @@ export function Header({
           约球 ·{' '}
           <button type="button" className="link-button" onClick={onFriends}>
             球友
+            {friendRequests > 0 && (
+              <span className="link-badge" aria-label={`${friendRequests} 条好友申请`}>
+                {friendRequests > 99 ? '99+' : friendRequests}
+              </span>
+            )}
           </button>
           {' · '}
           <button type="button" className="link-button" onClick={onCommunity}>
             社区
+            {commentNotifications > 0 && (
+              <span className="link-badge" aria-label={`${commentNotifications} 条评论消息`}>
+                {commentNotifications > 99 ? '99+' : commentNotifications}
+              </span>
+            )}
           </button>
           {' · '}
           <button type="button" className="link-button" onClick={onProfile}>
