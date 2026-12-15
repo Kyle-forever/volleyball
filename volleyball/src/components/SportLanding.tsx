@@ -1,9 +1,23 @@
 import type { CSSProperties } from 'react';
 import { SPORTS, type SportId } from '../domain/sports';
-import { SPORT_COLORS, SPORT_ORDER, SPORT_TAGLINES } from '../domain/sportTheme';
+import { SPORT_COLORS, SPORT_ORDER } from '../domain/sportTheme';
 
 interface SportLandingProps {
   onPick: (sport: SportId) => void;
+}
+
+const SPORT_ART: Record<SportId, string> = {
+  volleyball: 'volleyball',
+  football: 'football',
+  basketball: 'basketball',
+  tableTennis: 'table-tennis',
+  tennis: 'tennis',
+  badminton: 'badminton',
+};
+
+function sportArtUrl(sport: SportId) {
+  const base = import.meta.env.BASE_URL || '/';
+  return `${base}images/sports/${SPORT_ART[sport]}.png`;
 }
 
 /** 运动母页面：先收拢兴趣，再进入对应运动的子页面。 */
@@ -21,30 +35,33 @@ export function SportLanding({ onPick }: SportLandingProps) {
       </div>
 
       <ul className="sport-grid" aria-label="选择运动">
-        {SPORT_ORDER.map((sport, index) => (
+        {SPORT_ORDER.map((sport) => (
           <li key={sport}>
             <button
               type="button"
               className="sport-card"
               data-sport={sport}
               style={{ '--sport-color': SPORT_COLORS[sport] } as CSSProperties}
+              aria-label={`进入${SPORTS[sport].label}球局`}
               onClick={() => onPick(sport)}
             >
-              <span className="sport-card__top" aria-hidden="true">
-                <span className="sport-card__dot" />
-                <span className="sport-card__num">{String(index + 1).padStart(2, '0')}</span>
-              </span>
               <span className="sport-card__name">{SPORTS[sport].label}</span>
-              <span className="sport-card__tagline">{SPORT_TAGLINES[sport]}</span>
-              <span className="sport-card__go" aria-hidden="true">
-                进入球局 <b>→</b>
+              <span className="sport-card__arrow" aria-hidden="true">
+                →
               </span>
+              <img
+                className="sport-card__logo"
+                src={sportArtUrl(sport)}
+                alt=""
+                width={321}
+                height={321}
+                loading="lazy"
+                decoding="async"
+              />
             </button>
           </li>
         ))}
       </ul>
-
-      <p className="landing__hint">选中运动后，球局列表和组局方案都会按这项运动来展示。</p>
     </section>
   );
 }

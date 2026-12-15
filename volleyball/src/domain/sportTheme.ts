@@ -11,19 +11,10 @@ export const SPORT_ORDER: readonly SportId[] = [
 ];
 
 export const SPORT_COLORS: Record<SportId, string> = {
-  volleyball: '#f2c14e',
-  football: '#6fcf97',
-  basketball: '#f2994a',
-  tableTennis: '#eb5757',
-  tennis: '#d4e157',
-  badminton: '#56c2e6',
-};
-
-export const SPORT_TAGLINES: Record<SportId, string> = {
-  volleyball: '找人开一局',
-  football: '约一场球',
-  basketball: '凑个半场',
-  tableTennis: '找球友',
-  tennis: '约片场地',
-  badminton: '组个局',
+  volleyball: '#e5b63d',
+  football: '#5aad78',
+  basketball: '#e58b3c',
+  tableTennis: '#e05d5d',
+  tennis: '#b8d13f',
+  badminton: '#8c6fc7',
 };
