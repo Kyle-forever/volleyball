@@ -1,15 +1,19 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { isSport, isRacketSport, type SportId, type RacketFormat } from '../domain/sports';
 import { toLocalInput } from '../domain/draft';
-import { COURTS, COURT_LABELS, POSITIONS, type CourtId, type Draft, type PositionId } from '../domain/types';
+import {
+  COURTS,
+  COURT_LABELS,
+  POSITIONS,
+  type CourtId,
+  type Draft,
+  type PositionId,
+  type SkillLevel,
+} from '../domain/types';
 import { CLOUD_ENABLED, SUPABASE_KEY, SUPABASE_URL } from './config';
 import { friendlyJoinError } from './errors';
-import {
-  isEmailIdentifier,
-  normalizeUsername,
-  usernameFromEmail,
-  usernameToEmail,
-} from '../domain/account';
+import { normalizeProfilePositions, normalizeProfileSkill, validateNickname } from '../domain/profile';
+import { isEmailIdentifier, normalizeUsername, usernameFromEmail, usernameToEmail } from '../domain/account';
 
 export const supabase: SupabaseClient | null = CLOUD_ENABLED ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
@@ -45,6 +49,14 @@ export interface SessionUser {
   name: string;
 }
 
+export interface UserProfile {
+  id: string;
+  username: string;
+  nickname: string;
+  preferredPositions: PositionId[];
+  skillLevel: SkillLevel;
+}
+
 interface RawRegistration {
   player_id: string;
   preferred_position: string | null;
@@ -71,6 +83,7 @@ interface RawGame {
 
 const POSITION_SET = new Set(POSITIONS.map(({ id }) => id));
 const DEMO_STORAGE_KEY = 'yqj-demo-games-v1';
+const DEMO_PROFILE_KEY = 'yqj-demo-profile-v1';
 
 let mode: DataMode = supabase ? 'cloud' : 'demo';
 
@@ -271,6 +284,106 @@ export async function isUsernameAvailable(username: string): Promise<boolean> {
     .maybeSingle();
   if (error) return true;
   return !data;
+}
+
+interface RawProfile {
+  id: string;
+  username: string | null;
+  nickname: string | null;
+  preferred_positions: unknown;
+  skill_level: string | null;
+}
+
+function mapProfile(raw: RawProfile, fallback?: SessionUser | null): UserProfile {
+  const username = raw.username?.trim() || fallback?.username || '球友';
+  return {
+    id: raw.id,
+    username,
+    nickname: raw.nickname?.trim() || fallback?.name || username,
+    preferredPositions: normalizeProfilePositions(raw.preferred_positions),
+    skillLevel: normalizeProfileSkill(raw.skill_level),
+  };
+}
+
+function emptyProfile(user: SessionUser): UserProfile {
+  return {
+    id: user.id,
+    username: user.username,
+    nickname: user.name,
+    preferredPositions: [],
+    skillLevel: 'casual',
+  };
+}
+
+export async function getProfile(user: SessionUser): Promise<UserProfile> {
+  if (isLocalMode()) {
+    try {
+      const raw = localStorage.getItem(DEMO_PROFILE_KEY);
+      if (raw) {
+        const stored = JSON.parse(raw) as Partial<UserProfile>;
+        return {
+          id: user.id,
+          username: stored.username || user.username,
+          nickname: stored.nickname || user.name,
+          preferredPositions: normalizeProfilePositions(stored.preferredPositions),
+          skillLevel: normalizeProfileSkill(stored.skillLevel),
+        };
+      }
+    } catch {
+      /* 忽略本地资料解析失败，回退到当前登录信息 */
+    }
+    return emptyProfile(user);
+  }
+  if (!supabase) return emptyProfile(user);
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, username, nickname, preferred_positions, skill_level')
+    .eq('id', user.id)
+    .maybeSingle();
+  if (error) throw new Error('个人资料加载失败：' + error.message);
+  if (!data) return emptyProfile(user);
+  return mapProfile(data as RawProfile, user);
+}
+
+export interface ProfileUpdate {
+  nickname: string;
+  preferredPositions: PositionId[];
+  skillLevel: SkillLevel;
+}
+
+export async function updateProfile(user: SessionUser, patch: ProfileUpdate): Promise<UserProfile> {
+  const nickname = patch.nickname.trim();
+  const issue = validateNickname(nickname);
+  if (issue) throw new Error(issue);
+  const preferredPositions = normalizeProfilePositions(patch.preferredPositions);
+  const skillLevel = normalizeProfileSkill(patch.skillLevel);
+  const profile: UserProfile = { id: user.id, username: user.username, nickname, preferredPositions, skillLevel };
+  if (isLocalMode()) {
+    try {
+      localStorage.setItem(DEMO_PROFILE_KEY, JSON.stringify(profile));
+      const raw = localStorage.getItem('yqj-demo-user');
+      if (raw) {
+        const stored = JSON.parse(raw) as Record<string, unknown>;
+        localStorage.setItem('yqj-demo-user', JSON.stringify({ ...stored, name: nickname }));
+      }
+    } catch {
+      /* 本地存储不可用时只影响刷新后的记忆 */
+    }
+    return profile;
+  }
+  if (!supabase) throw new Error('云端未配置');
+  const { data: authData } = await supabase.auth.getUser();
+  if (authData.user) await ensureProfile(authData.user);
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({ nickname, preferred_positions: preferredPositions, skill_level: skillLevel })
+    .eq('id', user.id)
+    .select('id, username, nickname, preferred_positions, skill_level')
+    .single();
+  if (error || !data) throw new Error('资料保存失败：' + (error?.message ?? '请稍后重试'));
+  const { error: authError } = await supabase.auth.updateUser({ data: { nickname } });
+  if (authError) throw new Error('资料已保存，但登录昵称同步失败：' + authError.message);
+  return mapProfile(data as RawProfile, { ...user, name: nickname });
 }
 
 export async function createGame(draft: Draft, hostName?: string): Promise<string> {

@@ -1,0 +1,342 @@
+import { useEffect, useMemo, useState } from 'react';
+import { formatDayTime } from '../domain/draft';
+import { myGameRole, partitionMyGames, validateNickname, type MyGameRole } from '../domain/profile';
+import { SPORTS } from '../domain/sports';
+import {
+  COURT_LABELS,
+  POSITION_LABELS,
+  SKILL_LABELS,
+  VOLLEYBALL_SIGNUP_POSITIONS,
+  type PositionId,
+  type SkillLevel,
+} from '../domain/types';
+import { getProfile, updateProfile, type DataMode, type Game, type SessionUser, type UserProfile } from '../data/games';
+import { sportArtUrl } from './SportLanding';
+
+interface ProfileCenterProps {
+  user: SessionUser;
+  games: Game[];
+  mode: DataMode;
+  leavingId: string | null;
+  onClose: () => void;
+  onSignOut: () => void;
+  onLeave: (game: Game) => void;
+  onOpenGame: (game: Game) => void;
+  onProfileSaved: (user: SessionUser) => void;
+}
+
+type ProfileTab = 'games' | 'profile';
+type GameFilter = 'all' | 'hosted' | 'joined';
+
+function gameStatusLabel(game: Game): string {
+  const full = game.registrations.length >= game.maxPlayers || game.status === 'full';
+  if (full) return '已满员';
+  if (game.status === 'finished') return '已结束';
+  if (game.status === 'open') return '约球中';
+  return '已关闭';
+}
+
+export function ProfileCenter({
+  user,
+  games,
+  mode,
+  leavingId,
+  onClose,
+  onSignOut,
+  onLeave,
+  onOpenGame,
+  onProfileSaved,
+}: ProfileCenterProps) {
+  const [tab, setTab] = useState<ProfileTab>('games');
+  const [filter, setFilter] = useState<GameFilter>('all');
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [nickname, setNickname] = useState(user.name);
+  const [positions, setPositions] = useState<PositionId[]>([]);
+  const [skillLevel, setSkillLevel] = useState<SkillLevel>('casual');
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const now = useMemo(() => new Date(), []);
+  const groups = useMemo(() => partitionMyGames(games, user.id), [games, user.id]);
+  const visibleGames = filter === 'hosted' ? groups.hosted : filter === 'joined' ? groups.joined : groups.all;
+  const displayName = profile?.nickname || user.name;
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingProfile(true);
+    setError('');
+    void getProfile(user)
+      .then((next) => {
+        if (cancelled) return;
+        setProfile(next);
+        setNickname(next.nickname);
+        setPositions(next.preferredPositions);
+        setSkillLevel(next.skillLevel);
+      })
+      .catch((cause) => {
+        if (cancelled) return;
+        setError(cause instanceof Error ? cause.message : '个人资料加载失败');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingProfile(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  function togglePosition(id: PositionId) {
+    setPositions((current) =>
+      current.includes(id) ? current.filter((position) => position !== id) : [...current, id],
+    );
+    setMessage('');
+  }
+
+  async function saveProfile() {
+    const issue = validateNickname(nickname);
+    if (issue) {
+      setError(issue);
+      setMessage('');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const next = await updateProfile(user, { nickname, preferredPositions: positions, skillLevel });
+      setProfile(next);
+      setNickname(next.nickname);
+      setPositions(next.preferredPositions);
+      setSkillLevel(next.skillLevel);
+      setMessage('资料已保存');
+      onProfileSaved({ ...user, name: next.nickname });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '资料保存失败，请稍后重试');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function renderGame(game: Game) {
+    const role = myGameRole(game, user.id) as MyGameRole | null;
+    const sport = game.sport ?? 'volleyball';
+    const venue = game.venue || COURT_LABELS[game.court];
+    return (
+      <li className="profile-game" key={game.id}>
+        <img className="profile-game__logo" src={sportArtUrl(sport)} alt="" width={321} height={321} />
+        <div className="profile-game__body">
+          <div className="profile-game__top">
+            <span className="profile-game__sport">{SPORTS[sport].label}</span>
+            {role && <span className="profile-game__role">{role === 'host' ? '发起人' : '已报名'}</span>}
+            <span className="badge">{gameStatusLabel(game)}</span>
+          </div>
+          <h3>{game.title}</h3>
+          <p>
+            {formatDayTime(game.startsAt, now)} · {venue} · {game.indoor ? '室内' : '室外'}
+          </p>
+          <small>
+            已报名 {game.registrations.length} / {game.maxPlayers} 人
+          </small>
+        </div>
+        <div className="profile-game__actions">
+          <button type="button" className="btn" onClick={() => onOpenGame(game)}>
+            查看球局
+          </button>
+          {role === 'joined' && game.status !== 'finished' && (
+            <button type="button" className="btn" disabled={leavingId === game.id} onClick={() => onLeave(game)}>
+              {leavingId === game.id ? '退出中…' : '退出球局'}
+            </button>
+          )}
+        </div>
+      </li>
+    );
+  }
+
+  return (
+    <div
+      className="modal-back profile-back"
+      role="presentation"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <section className="profile-center" role="dialog" aria-modal="true" aria-labelledby="profile-center-title">
+        <header className="profile-head">
+          <div className="profile-identity">
+            <div className="profile-avatar" aria-hidden="true">
+              {displayName.slice(0, 1) || '球'}
+            </div>
+            <div>
+              <p className="profile-kicker">个人中心</p>
+              <h2 id="profile-center-title">{displayName}</h2>
+              <p className="profile-handle">
+                @{user.username} · {mode === 'cloud' ? 'Supabase 云端' : '本地演示模式'}
+              </p>
+            </div>
+          </div>
+          <button type="button" className="profile-close" onClick={onClose} aria-label="关闭个人中心">
+            ✕
+          </button>
+        </header>
+
+        <div className="profile-stats" aria-label="我的球局统计">
+          <div className="profile-stat">
+            <strong>{groups.hosted.length}</strong>
+            <span>我发起的</span>
+          </div>
+          <div className="profile-stat">
+            <strong>{groups.joined.length}</strong>
+            <span>我报名的</span>
+          </div>
+          <div className="profile-stat">
+            <strong>{groups.all.length}</strong>
+            <span>我的球局</span>
+          </div>
+        </div>
+
+        <div className="profile-tabs" role="tablist" aria-label="个人中心栏目">
+          <button
+            type="button"
+            className={`profile-tab ${tab === 'games' ? 'active' : ''}`}
+            role="tab"
+            aria-selected={tab === 'games'}
+            onClick={() => setTab('games')}
+          >
+            我的球局
+          </button>
+          <button
+            type="button"
+            className={`profile-tab ${tab === 'profile' ? 'active' : ''}`}
+            role="tab"
+            aria-selected={tab === 'profile'}
+            onClick={() => setTab('profile')}
+          >
+            个人资料
+          </button>
+        </div>
+
+        {tab === 'games' ? (
+          <div className="profile-games" role="tabpanel">
+            <div className="filters" role="group" aria-label="筛选我的球局">
+              {(
+                [
+                  ['all', `全部 ${groups.all.length}`],
+                  ['hosted', `我发起的 ${groups.hosted.length}`],
+                  ['joined', `我报名的 ${groups.joined.length}`],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  type="button"
+                  key={value}
+                  className={`chip ${filter === value ? 'active' : ''}`}
+                  onClick={() => setFilter(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {visibleGames.length === 0 ? (
+              <div className="empty profile-empty">
+                {filter === 'hosted'
+                  ? '你还没有发起过球局。'
+                  : filter === 'joined'
+                    ? '你还没有报名其他人的球局。'
+                    : '还没有参与球局，去发现附近的球局吧。'}
+                <button type="button" className="btn" onClick={onClose}>
+                  去约球
+                </button>
+              </div>
+            ) : (
+              <ul className="profile-game-list">{visibleGames.map(renderGame)}</ul>
+            )}
+          </div>
+        ) : (
+          <form
+            className="profile-form"
+            role="tabpanel"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveProfile();
+            }}
+          >
+            <p className="profile-form-note">
+              账户名 <strong>@{user.username}</strong> 用于登录，注册后不可修改。
+            </p>
+            <label className="field">
+              球友昵称
+              <input
+                value={nickname}
+                maxLength={24}
+                placeholder="别人在球局里看到的名字"
+                onChange={(event) => {
+                  setNickname(event.target.value);
+                  setMessage('');
+                }}
+              />
+            </label>
+            <div className="field">
+              运动水平
+              <div className="profile-skill" role="group" aria-label="选择运动水平">
+                {(Object.keys(SKILL_LABELS) as SkillLevel[]).map((level) => (
+                  <button
+                    type="button"
+                    key={level}
+                    className={`chip ${skillLevel === level ? 'active' : ''}`}
+                    aria-pressed={skillLevel === level}
+                    onClick={() => {
+                      setSkillLevel(level);
+                      setMessage('');
+                    }}
+                  >
+                    {SKILL_LABELS[level]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="field">
+              偏好位置（排球，可多选）
+              <div className="profile-positions">
+                {VOLLEYBALL_SIGNUP_POSITIONS.map((id) => (
+                  <label key={id}>
+                    <input type="checkbox" checked={positions.includes(id)} onChange={() => togglePosition(id)} />
+                    {POSITION_LABELS[id]}
+                  </label>
+                ))}
+              </div>
+            </div>
+            {error && (
+              <p className="profile-error" role="alert">
+                {error}
+              </p>
+            )}
+            {message && (
+              <p className="profile-success" role="status">
+                {message}
+              </p>
+            )}
+            <div className="profile-form-actions">
+              <button type="submit" className="btn primary" disabled={saving || loadingProfile}>
+                {saving ? '保存中…' : '保存资料'}
+              </button>
+              <small>{profile ? `当前水平：${SKILL_LABELS[profile.skillLevel]}` : '正在读取资料…'}</small>
+            </div>
+          </form>
+        )}
+
+        <footer className="profile-footer">
+          <span>资料会用于球局报名、组局和同场球友展示。</span>
+          <button type="button" className="btn" onClick={onSignOut}>
+            退出登录
+          </button>
+        </footer>
+      </section>
+    </div>
+  );
+}

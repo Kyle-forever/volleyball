@@ -15,7 +15,7 @@ const SPORT_ART: Record<SportId, string> = {
   badminton: 'badminton',
 };
 
-function sportArtUrl(sport: SportId) {
+export function sportArtUrl(sport: SportId) {
   const base = import.meta.env.BASE_URL || '/';
   return `${base}images/sports/${SPORT_ART[sport]}.png?v=2`;
 }

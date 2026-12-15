@@ -30,6 +30,7 @@
 | 场地选择与筛选 | 发布时选择到场球场，找球局时按球场筛选，可叠加“还有空位”                    | `src/components/PlanView.tsx`、`src/components/GameList.tsx`                  |
 | GPS 距离       | 浏览器定位计算到各球场距离，按距离推荐/排序；失败自动回退手动选择           | `src/data/geolocation.ts`、`src/domain/geo.ts`、`src/components/GameList.tsx` |
 | 自定义场地数量 | 草稿与发布支持设置最多同时开 1—6 块场地，超出命名球场的部分按虚拟槽位排轮换 | `src/domain/draft.ts`、`src/domain/plan.ts`、`src/components/Planner.tsx`     |
+| 个人中心       | 从“我的”或右上角头像进入，查看我发起/我报名的球局统计与列表，编辑昵称、水平和位置偏好 | `src/components/ProfileCenter.tsx`、`src/domain/profile.ts`、`src/data/games.ts` |
 
 ## 多运动版上线
 
@@ -144,7 +145,7 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 
 ## 测试与质量
 
-- 71 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、首屏渲染；
+- 80 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 

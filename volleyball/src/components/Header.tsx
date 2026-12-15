@@ -8,11 +8,12 @@ interface HeaderProps {
   sport?: SportId | null;
   onAuth: () => void;
   onSignOut: () => void;
+  onProfile?: () => void;
   onSwitchSport?: () => void;
   onHome?: () => void;
 }
 
-export function Header({ user, mode, sport, onAuth, onSignOut, onSwitchSport, onHome }: HeaderProps) {
+export function Header({ user, mode, sport, onAuth, onSignOut, onProfile, onSwitchSport, onHome }: HeaderProps) {
   return (
     <header className="top">
       <div>
@@ -28,7 +29,12 @@ export function Header({ user, mode, sport, onAuth, onSignOut, onSwitchSport, on
         <div className="location">⌖ 北京邮电大学 · 沙河校区</div>
       </div>
       <div className="topright">
-        <span className="links">约球 · 球友 · 我的</span>
+        <span className="links">
+          约球 · 球友 ·{' '}
+          <button type="button" className="link-button" onClick={onProfile}>
+            我的
+          </button>
+        </span>
         {sport && (
           <span className="current-sport" aria-label={`当前运动：${SPORTS[sport].label}`}>
             <span className="current-sport__dot" style={{ background: SPORT_COLORS[sport] }} aria-hidden="true" />
@@ -44,9 +50,14 @@ export function Header({ user, mode, sport, onAuth, onSignOut, onSwitchSport, on
         <button type="button" className="btn" onClick={user ? onSignOut : onAuth}>
           {user ? `退出 · ${user.name.slice(0, 6)}` : '账号登录'}
         </button>
-        <div className="avatar" aria-hidden="true">
+        <button
+          type="button"
+          className="avatar avatar-button"
+          aria-label={user ? '打开个人中心' : '登录账号'}
+          onClick={onProfile}
+        >
           {user ? user.name.slice(0, 1) : 'K'}
-        </div>
+        </button>
       </div>
     </header>
   );

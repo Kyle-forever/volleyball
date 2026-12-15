@@ -3,6 +3,7 @@ import { AuthModal } from './components/AuthModal';
 import { GameList } from './components/GameList';
 import { Header } from './components/Header';
 import { Planner } from './components/Planner';
+import { ProfileCenter } from './components/ProfileCenter';
 import { SessionRunner } from './components/SessionRunner';
 import { hasSeenSplash, Splash } from './components/Splash';
 import { SportLanding } from './components/SportLanding';
@@ -71,6 +72,7 @@ export default function App() {
 
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [poseOpen, setPoseOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [coords, setCoords] = useState<Coords | null>(null);
@@ -488,6 +490,27 @@ export default function App() {
     notify('已退出登录');
   }, [notify]);
 
+  const handleOpenProfile = useCallback(() => {
+    if (!user) {
+      setAuthOpen(true);
+      notify('登录后查看个人中心');
+      return;
+    }
+    setProfileOpen(true);
+  }, [user, notify]);
+
+  const handleOpenGameFromProfile = useCallback(
+    (game: Game) => {
+      setProfileOpen(false);
+      handlePickSport(game.sport ?? 'volleyball');
+      const hash = '#game=' + encodeURIComponent(game.id);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search + hash);
+      setGameRoute({ id: game.id, chat: false });
+      window.scrollTo({ top: 0 });
+    },
+    [handlePickSport],
+  );
+
   const detailGame = games.find((game) => game.id === detailId) ?? null;
   const detailView = (
     <>
@@ -554,6 +577,7 @@ export default function App() {
         sport={selectedSport}
         onAuth={() => setAuthOpen(true)}
         onSignOut={() => void handleSignOut()}
+        onProfile={handleOpenProfile}
         onSwitchSport={selectedSport ? handleSwitchSport : undefined}
         onHome={selectedSport || detailId ? handleSwitchSport : undefined}
       />
@@ -663,6 +687,22 @@ export default function App() {
       )}
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onSubmit={handleAuth} />}
+      {profileOpen && user && (
+        <ProfileCenter
+          user={user}
+          games={games}
+          mode={mode}
+          leavingId={leavingId}
+          onClose={() => setProfileOpen(false)}
+          onSignOut={() => {
+            setProfileOpen(false);
+            void handleSignOut();
+          }}
+          onLeave={(game) => void handleLeave(game)}
+          onOpenGame={handleOpenGameFromProfile}
+          onProfileSaved={(nextUser) => setUser(nextUser)}
+        />
+      )}
       {poseOpen && (
         <Suspense
           fallback={
