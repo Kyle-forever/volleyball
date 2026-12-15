@@ -1,0 +1,133 @@
+import { useEffect, useRef } from 'react';
+import type { Game } from '../data/games';
+import { formatTime } from '../domain/draft';
+import { SPORTS } from '../domain/sports';
+import { COURT_LABELS, POSITION_LABELS } from '../domain/types';
+
+interface GameDetailsProps {
+  game: Game | null;
+  loading: boolean;
+  userId?: string;
+  joining: boolean;
+  onJoin: (game: Game) => void;
+}
+
+export function GameDetails({ game, loading, userId, joining, onJoin }: GameDetailsProps) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const gameId = game?.id;
+
+  useEffect(() => heading.current?.focus(), [gameId]);
+
+  if (!game) {
+    return (
+      <section className="game-detail">
+        <a href="#games" className="game-detail-back">
+          ← 返回球局列表
+        </a>
+        <h1 ref={heading} tabIndex={-1}>
+          {loading ? '正在加载球局…' : '这场球局已不在列表中'}
+        </h1>
+      </section>
+    );
+  }
+
+  const sport = game.sport ?? 'volleyball';
+  const count = game.registrations.length;
+  const seats = Math.max(0, game.maxPlayers - count);
+  const joined = game.registrations.some((player) => player.playerId === userId);
+  const full = seats === 0 || game.status === 'full';
+  const closed = game.status !== 'open' && !full;
+  const date = new Date(game.startsAt);
+  const dateLabel = Number.isNaN(date.getTime())
+    ? '时间待定'
+    : new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }).format(date) +
+      ' ' +
+      formatTime(game.startsAt);
+
+  return (
+    <section className="game-detail">
+      <a href="#games" className="game-detail-back">
+        ← 返回球局列表
+      </a>
+      <header className="game-detail-board">
+        <div>
+          <p className="game-detail-sport">
+            {SPORTS[sport].label}
+            {game.racketFormat && (game.racketFormat === 'doubles' ? ' · 双打' : ' · 单打')}
+          </p>
+          <h1 ref={heading} tabIndex={-1}>
+            {game.title}
+          </h1>
+          <dl className="game-detail-meta">
+            <div>
+              <dt>时间</dt>
+              <dd>{dateLabel}</dd>
+            </div>
+            <div>
+              <dt>地点</dt>
+              <dd>
+                {game.venue || COURT_LABELS[game.court]} · {game.indoor ? '室内' : '室外'}
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div className="game-detail-capacity">
+          <span>已报名</span>
+          <div>
+            <strong>{count}</strong> / {game.maxPlayers} 人
+          </div>
+          <progress value={count} max={game.maxPlayers} aria-label="球局报名进度" />
+          <span>{closed ? '报名已关闭' : full ? '已满员' : '还剩 ' + seats + ' 个空位'}</span>
+        </div>
+      </header>
+
+      <section className="game-detail-roster" aria-labelledby="game-detail-players">
+        <div className="game-detail-roster-head">
+          <div>
+            <h2 id="game-detail-players">{joined ? '同场球友' : '已报名球友'}</h2>
+            <p aria-live="polite">
+              {joined ? '你已报名 · ' : ''}
+              {count} 人已报名
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={joined || full || closed || joining}
+            onClick={() => onJoin(game)}
+          >
+            {joined
+              ? '已加入球局'
+              : joining
+                ? '报名中…'
+                : full
+                  ? '已满员'
+                  : closed
+                    ? '报名已关闭'
+                    : '加入球局'}
+          </button>
+        </div>
+
+        {count === 0 ? (
+          <p className="game-detail-empty">还没有球友报名。</p>
+        ) : (
+          <ul className="game-detail-players">
+            {game.registrations.map((player) => (
+              <li key={player.playerId}>
+                <span className="game-detail-avatar" aria-hidden="true">
+                  {Array.from(player.name)[0] || '球'}
+                </span>
+                <span className="game-detail-player-name">{player.name}</span>
+                {player.playerId === game.hostId && <span className="game-detail-role">发起人</span>}
+                {player.playerId === userId && <span className="game-detail-role">我</span>}
+                {sport === 'volleyball' && player.position && (
+                  <span className="game-detail-role">{POSITION_LABELS[player.position]}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </section>
+  );
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
+import { GameDetails } from './components/GameDetails';
 import { GameList } from './components/GameList';
 import { Header } from './components/Header';
 import { Planner } from './components/Planner';
@@ -29,12 +30,18 @@ import { buildPlan, mergePlayers } from './domain/plan';
 import type { Draft, PlayerInput, Plan } from './domain/types';
 import { assessWeather, findAlternativeWindows, sliceWindow, type HourlySeries } from './domain/weather';
 
+function gameFromLocation(): string | null {
+  return new URLSearchParams(window.location.hash.slice(1)).get('game');
+}
+
 export default function App() {
   const [draft, setDraft] = useState<Draft>(() => createDefaultDraft());
   const [intent, setIntent] = useState<IntentResult | null>(null);
   const [parsing, setParsing] = useState(false);
 
   const [games, setGames] = useState<Game[]>([]);
+  const [gamesLoaded, setGamesLoaded] = useState(false);
+  const [detailId, setDetailId] = useState(() => (typeof window === 'undefined' ? null : gameFromLocation()));
   const [mode, setMode] = useState<DataMode>(dataMode());
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
@@ -65,6 +72,8 @@ export default function App() {
       setMode(dataMode());
     } catch {
       setMode('demo');
+    } finally {
+      setGamesLoaded(true);
     }
   }, []);
 
@@ -77,6 +86,18 @@ export default function App() {
     void getSessionUser().then(setUser);
     return onAuthChange(setUser);
   }, []);
+
+  useEffect(() => {
+    const syncGame = () => setDetailId(gameFromLocation());
+    window.addEventListener('hashchange', syncGame);
+    return () => window.removeEventListener('hashchange', syncGame);
+  }, []);
+
+  useEffect(() => {
+    if (!detailId && window.location.hash === '#games') {
+      document.getElementById('games')?.scrollIntoView();
+    }
+  }, [detailId]);
 
   const loadWeather = useCallback(async () => {
     setWeatherLoading(true);
@@ -261,97 +282,112 @@ export default function App() {
         onSignOut={() => void handleSignOut()}
       />
 
-      <section className="hero">
-        <div className="headline">
-          <div className="eyebrow">今晚，去碰个球</div>
-          <h1>
-            附近有球局，
-            <br />
-            就差一个你。
-          </h1>
-          <p>一句话说清想怎么打，AI 结合风况、人数和位置偏好，给出可改可执行的组局方案。</p>
-          <div className="courtmark" />
-        </div>
-        {draft.indoor ? (
-          <div className="tile">已选室内场地，无需参考室外天气。</div>
-        ) : (
-          <WeatherCard
-            current={current}
-            assessment={assessment}
-            loading={weatherLoading}
-            error={weatherError}
-            alternatives={alternatives}
-            onRefresh={() => void loadWeather()}
-            onPickTime={(iso) => handleDraftChange({ startsAt: iso })}
-          />
-        )}
-      </section>
-
-      <GameList games={games} joiningId={joiningId} onJoin={(game) => void handleJoin(game)} />
-
-      <section id="planner">
-        <div className="section-head">
-          <div>
-            <h2>AI 组局参谋</h2>
-            <small>结合天气、人数、场地与位置偏好，生成可解释、可修改的组局方案</small>
-          </div>
-          <small>建议可修改，由组织者确认后才发布</small>
-        </div>
-        <Planner
-          draft={draft}
-          onChange={handleDraftChange}
-          intent={intent}
-          parsing={parsing}
-          onParse={(text) => void handleParse(text)}
-          plan={plan}
-          assessment={assessment}
-          changes={changes}
-          published={Boolean(activeGameId)}
-          publishing={publishing}
-          onAcceptChanges={() => {
-            setBaseline(plan);
-            notify('已按新方案更新');
-          }}
-          onPublish={() => void handlePublish()}
+      {detailId && (
+        <GameDetails
+          key={detailId}
+          game={games.find((game) => game.id === detailId) ?? null}
+          loading={!gamesLoaded}
+          userId={user?.id}
+          joining={joiningId === detailId}
+          onJoin={(game) => void handleJoin(game)}
         />
-      </section>
+      )}
 
-      <section className="lower">
-        <div
-          className="tile"
-          role="button"
-          tabIndex={0}
-          onClick={() => notify('动作复盘：上传视频做姿势提示，列入下一阶段')}
-          onKeyDown={(event) => event.key === 'Enter' && notify('动作复盘：上传视频做姿势提示，列入下一阶段')}
-        >
-          <div>
-            <h3>练完了？复盘一个动作</h3>
-            <p>上传垫球或发球视频，看看关键姿势提示</p>
+      <div hidden={Boolean(detailId)}>
+        <section className="hero">
+          <div className="headline">
+            <div className="eyebrow">今晚，去碰个球</div>
+            <h1>
+              附近有球局，
+              <br />
+              就差一个你。
+            </h1>
+            <p>一句话说清想怎么打，AI 结合风况、人数和位置偏好，给出可改可执行的组局方案。</p>
+            <div className="courtmark" />
           </div>
-          <span className="arrow">↗</span>
-        </div>
-        <div
-          className="tile"
-          role="button"
-          tabIndex={0}
-          onClick={() => document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' })}
-          onKeyDown={(event) =>
-            event.key === 'Enter' &&
-            document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' })
-          }
-        >
-          <div>
-            <h3>还没找到合适的局？</h3>
-            <p>选时间、场地和人数，叫上附近球友</p>
-          </div>
-          <span className="arrow">＋</span>
-        </div>
-      </section>
+          {draft.indoor ? (
+            <div className="tile">已选室内场地，无需参考室外天气。</div>
+          ) : (
+            <WeatherCard
+              current={current}
+              assessment={assessment}
+              loading={weatherLoading}
+              error={weatherError}
+              alternatives={alternatives}
+              onRefresh={() => void loadWeather()}
+              onPickTime={(iso) => handleDraftChange({ startsAt: iso })}
+            />
+          )}
+        </section>
 
-      <footer className="footer">
-        <span>野球局 · 把一句约球想法变成一场打得成的球</span>
-        <span>天气来自 Open-Meteo；球局数据来自 {mode === 'cloud' ? 'Supabase' : '本地演示存储'}</span>
-      </footer>
+        <GameList games={games} />
+
+        <section id="planner">
+          <div className="section-head">
+            <div>
+              <h2>AI 组局参谋</h2>
+              <small>结合天气、人数、场地与位置偏好，生成可解释、可修改的组局方案</small>
+            </div>
+            <small>建议可修改，由组织者确认后才发布</small>
+          </div>
+          <Planner
+            draft={draft}
+            onChange={handleDraftChange}
+            intent={intent}
+            parsing={parsing}
+            onParse={(text) => void handleParse(text)}
+            plan={plan}
+            assessment={assessment}
+            changes={changes}
+            published={Boolean(activeGameId)}
+            publishing={publishing}
+            onAcceptChanges={() => {
+              setBaseline(plan);
+              notify('已按新方案更新');
+            }}
+            onPublish={() => void handlePublish()}
+          />
+        </section>
+
+        <section className="lower">
+          <div
+            className="tile"
+            role="button"
+            tabIndex={0}
+            onClick={() => notify('动作复盘：上传视频做姿势提示，列入下一阶段')}
+            onKeyDown={(event) =>
+              event.key === 'Enter' && notify('动作复盘：上传视频做姿势提示，列入下一阶段')
+            }
+          >
+            <div>
+              <h3>练完了？复盘一个动作</h3>
+              <p>上传垫球或发球视频，看看关键姿势提示</p>
+            </div>
+            <span className="arrow">↗</span>
+          </div>
+          <div
+            className="tile"
+            role="button"
+            tabIndex={0}
+            onClick={() => document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' })}
+            onKeyDown={(event) =>
+              event.key === 'Enter' &&
+              document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' })
+            }
+          >
+            <div>
+              <h3>还没找到合适的局？</h3>
+              <p>选时间、场地和人数，叫上附近球友</p>
+            </div>
+            <span className="arrow">＋</span>
+          </div>
+        </section>
+
+        <footer className="footer">
+          <span>野球局 · 把一句约球想法变成一场打得成的球</span>
+          <span>天气来自 Open-Meteo；球局数据来自 {mode === 'cloud' ? 'Supabase' : '本地演示存储'}</span>
+        </footer>
+      </div>
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onSubmit={handleAuth} />}
       <Toast message={toast} />

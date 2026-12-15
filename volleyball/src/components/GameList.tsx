@@ -6,31 +6,31 @@ import { COURT_LABELS } from '../domain/types';
 
 interface GameListProps {
   games: Game[];
-  joiningId: string | null;
-  onJoin: (game: Game) => void;
 }
 
 type Filter = 'all' | 'open';
 
-export function GameList({ games, joiningId, onJoin }: GameListProps) {
+export function GameList({ games }: GameListProps) {
   const [filter, setFilter] = useState<Filter>('all');
   const [sport, setSport] = useState<SportId | 'all'>('all');
   const [now, setNow] = useState(() => new Date());
 
   const visible = useMemo(() => {
     const list =
-      filter === 'all' ? games : games.filter((game) => game.registrations.length < game.maxPlayers);
+      filter === 'all'
+        ? games
+        : games.filter((game) => game.status === 'open' && game.registrations.length < game.maxPlayers);
     return list
       .filter((game) => sport === 'all' || (game.sport ?? 'volleyball') === sport)
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   }, [games, filter, sport]);
 
   return (
-    <section>
+    <section id="games">
       <div className="section-head">
         <div>
           <h2>今晚附近的球局</h2>
-          <small>按时间排序，点进去看空位和位置需求</small>
+          <small>按时间排序，点查看详情可看报名名单</small>
         </div>
         <div className="actions">
           <button type="button" className="btn" onClick={() => setNow(new Date())}>
@@ -73,12 +73,14 @@ export function GameList({ games, joiningId, onJoin }: GameListProps) {
         ) : (
           visible.map((game) => {
             const seats = Math.max(0, game.maxPlayers - game.registrations.length);
-            const full = seats === 0;
+            const full = seats === 0 || game.status === 'full';
             return (
               <article className="game" key={game.id}>
                 <div className="game-bar">
                   <span>{formatDayTime(game.startsAt, now)}</span>
-                  <span className="badge">{full ? '已满员' : '约球中'}</span>
+                  <span className="badge">
+                    {full ? '已满员' : game.status === 'open' ? '约球中' : '已关闭'}
+                  </span>
                 </div>
                 <h3>{game.title}</h3>
                 <div className="place">⌖ {game.venue || COURT_LABELS[game.court]}</div>
@@ -101,14 +103,9 @@ export function GameList({ games, joiningId, onJoin }: GameListProps) {
                       <strong>{seats}</strong> 个空位
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="join"
-                    disabled={full || joiningId === game.id}
-                    onClick={() => onJoin(game)}
-                  >
-                    {joiningId === game.id ? '报名中…' : full ? '已满员' : '加入球局 →'}
-                  </button>
+                  <a className="join game-detail-link" href={'#game=' + encodeURIComponent(game.id)}>
+                    查看详情 →
+                  </a>
                 </div>
               </article>
             );
