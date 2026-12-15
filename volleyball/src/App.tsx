@@ -637,21 +637,6 @@ export default function App() {
             )}
 
             <section className="lower">
-              {selectedSport !== 'volleyball' && (
-                <div
-                  className="tile"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setPoseOpen(true)}
-                  onKeyDown={(event) => event.key === 'Enter' && setPoseOpen(true)}
-                >
-                  <div>
-                    <h3>练完了？复盘一个动作</h3>
-                    <p>选择垫球视频，本地看看关键姿势提示</p>
-                  </div>
-                  <span className="arrow">↗</span>
-                </div>
-              )}
               <div
                 className="tile"
                 role="button"
