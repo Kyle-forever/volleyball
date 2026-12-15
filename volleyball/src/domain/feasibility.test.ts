@@ -25,8 +25,23 @@ describe('成局机会', () => {
       ],
     });
     expect(estimate.positions?.covered).toBe(3);
-    expect(estimate.positions?.required).toBe(5);
+    expect(estimate.positions?.required).toBe(6);
+    expect(estimate.positions?.gaps).toContainEqual({ position: '接应', count: 1 });
     expect(estimate.missing).toBe(5);
+  });
+
+  it('接应可以补足第六个位置', () => {
+    const estimate = estimateFeasibility({
+      sport: 'volleyball',
+      target: 18,
+      indoor: true,
+      weather: assessWeather(null),
+      registrations: [
+        ['setter', 'outside'], ['libero', 'outside'], ['receiver', 'outside'],
+        ['middle', 'outside'], ['receiver', 'setter'], ['opposite', 'setter'],
+      ],
+    });
+    expect(estimate.positions).toEqual({ covered: 6, required: 6, gaps: [] });
   });
 
   it('室外大风降低成局估计，室内忽略同一时段的室外天气', () => {

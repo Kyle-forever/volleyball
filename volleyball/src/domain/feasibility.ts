@@ -29,7 +29,7 @@ export function estimateFeasibility({ sport, target, registrations, indoor, weat
   const registered = registrations.length;
   const missing = Math.max(0, target - registered);
   const perRole = Math.max(1, Math.floor(target / 10));
-  const priority: PositionId[] = ['setter', 'libero', 'receiver', 'outside', 'middle'];
+  const priority: PositionId[] = ['setter', 'libero', 'receiver', 'outside', 'middle', 'opposite'];
   const slots =
     sport === 'volleyball'
       ? Array.from({ length: perRole }, () => priority)

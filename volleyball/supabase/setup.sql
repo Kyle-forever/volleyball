@@ -273,8 +273,8 @@ begin
   end if;
 
   if game.sport = 'volleyball' then
-    if cardinality(choices) > 5
-       or not (choices <@ array['receiver', 'outside', 'middle', 'setter', 'libero']::text[])
+    if cardinality(choices) > 6
+       or not (choices <@ array['receiver', 'outside', 'middle', 'setter', 'libero', 'opposite']::text[])
        or cardinality(choices) <> (select count(distinct choice) from unnest(choices) as item(choice)) then
       raise exception '请选择不同的有效排球位置';
     end if;

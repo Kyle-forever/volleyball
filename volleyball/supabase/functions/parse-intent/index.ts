@@ -5,7 +5,7 @@
 // 配置（密钥只存在服务端，绝不下发到浏览器）：
 //   supabase secrets set LLM_BASE_URL=https://api.deepseek.com/v1
 //   supabase secrets set LLM_API_KEY=sk-xxx
-//   supabase secrets set LLM_MODEL=deepseek-chat
+//   supabase secrets set LLM_MODEL=deepseek-flash
 // 前端：
 //   VITE_INTENT_ENDPOINT=https://<project>.supabase.co/functions/v1/parse-intent
 
@@ -58,9 +58,9 @@ function feasibilityMetrics(input: unknown): string {
 
   const positions =
     data.positions && typeof data.positions === 'object' ? (data.positions as Record<string, unknown>) : null;
-  const allowedPositions = ['一传', '主攻', '副攻', '二传', '自由人'];
+  const allowedPositions = ['一传', '主攻', '副攻', '二传', '自由人', '接应'];
   const gaps = Array.isArray(positions?.gaps)
-    ? positions.gaps.slice(0, 5).flatMap((gap: unknown) => {
+    ? positions.gaps.slice(0, allowedPositions.length).flatMap((gap: unknown) => {
         if (!gap || typeof gap !== 'object') return [];
         const item = gap as Record<string, unknown>;
         const position = allowedPositions.find((label) => label === item.position);
@@ -115,6 +115,22 @@ Deno.serve(async (request: Request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
 
+  // 两种任务均只允许当前项目的已登录用户调用。
+  const authorization = request.headers.get('authorization');
+  const projectUrl = Deno.env.get('SUPABASE_URL');
+  const projectKey = Deno.env.get('SUPABASE_ANON_KEY') || request.headers.get('apikey');
+  if (!projectUrl || !projectKey) return json({ error: '项目配置缺失' }, 503);
+  if (!authorization?.startsWith('Bearer ')) return json({ error: '请先登录' }, 401);
+  try {
+    const user = await fetch(projectUrl + '/auth/v1/user', {
+      headers: { authorization, apikey: projectKey },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!user.ok || !(await user.json())?.id) return json({ error: '请重新登录' }, 401);
+  } catch {
+    return json({ error: '登录验证暂不可用' }, 503);
+  }
+
   const baseUrl = Deno.env.get('LLM_BASE_URL');
   const apiKey = Deno.env.get('LLM_API_KEY');
   const model = Deno.env.get('LLM_MODEL');
@@ -158,21 +174,21 @@ Deno.serve(async (request: Request) => {
       signal: controller.signal,
     });
     if (!response.ok) {
-      const detail = await response.text();
-      return json(
-        {
-          error: `模型调用失败：${response.status}`,
-          detail: detail.slice(0, 200),
-        },
-        502,
-      );
+      console.error('LLM HTTP', response.status);
+      return json({ error: '模型调用失败', status: response.status }, 502);
     }
     const payload = (await response.json()) as {
       choices?: Array<{ message?: { content?: string } }>;
     };
     const content = payload.choices?.[0]?.message?.content;
     if (!content) return json({ error: '模型没有返回内容' }, 502);
-    return json(extractJson(content));
+    const parsed = extractJson(content);
+    if (feasibility) {
+      const explanation = (parsed as { explanation?: unknown } | null)?.explanation;
+      if (typeof explanation !== 'string' || !explanation.trim()) return json({ error: '缺少分析结果' }, 502);
+      return json({ explanation: explanation.trim().slice(0, 320) });
+    }
+    return json(parsed);
   } catch (cause) {
     return json({ error: cause instanceof Error ? cause.message : '解析失败' }, 502);
   } finally {

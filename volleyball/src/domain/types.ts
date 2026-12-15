@@ -2,7 +2,7 @@
 
 export type PositionId = 'receiver' | 'setter' | 'outside' | 'middle' | 'opposite' | 'libero' | 'flexible';
 
-export const VOLLEYBALL_SIGNUP_POSITIONS = ['receiver', 'outside', 'middle', 'setter', 'libero'] as const;
+export const VOLLEYBALL_SIGNUP_POSITIONS = ['receiver', 'outside', 'middle', 'setter', 'libero', 'opposite'] as const;
 
 export interface PositionMeta {
   id: PositionId;

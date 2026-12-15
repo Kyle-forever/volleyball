@@ -13,6 +13,7 @@ interface GameDetailsProps {
   game: Game | null;
   loading: boolean;
   userId?: string;
+  onAuth: () => void;
   joining: boolean;
   leaving: boolean;
   onLeave: (game: Game) => void;
@@ -25,6 +26,7 @@ export default function GameDetails({
   game,
   loading,
   userId,
+  onAuth,
   joining,
   leaving,
   forecast,
@@ -194,7 +196,7 @@ export default function GameDetails({
         )}
       </section>
       {canManage && <GameManagement game={game} manage={(action) => manage(game, action)} />}
-      {!closed && <GameFeasibility estimate={estimate} signedIn={Boolean(userId)} />}
+      {!closed && <GameFeasibility estimate={estimate} signedIn={Boolean(userId)} onAuth={onAuth} />}
     </section>
   );
 }

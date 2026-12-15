@@ -507,6 +507,7 @@ export default function App() {
       {detailId && !gameRoute.chat && (
         <Suspense fallback={<p className="game-detail">正在加载球局…</p>}>
           <GameDetails
+            onAuth={() => setAuthOpen(true)}
             key={detailId}
             game={detailGame}
             loading={!gamesLoaded}

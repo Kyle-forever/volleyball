@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { explainFeasibility } from '../data/feasibility';
 import type { FeasibilityEstimate } from '../domain/feasibility';
 
-export function GameFeasibility({ estimate, signedIn }: { estimate: FeasibilityEstimate; signedIn: boolean }) {
+export function GameFeasibility({ estimate, signedIn, onAuth }: { estimate: FeasibilityEstimate; signedIn: boolean; onAuth: () => void }) {
   const [analysis, setAnalysis] = useState<{ snapshot: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const snapshot = JSON.stringify(estimate);
@@ -16,6 +16,7 @@ export function GameFeasibility({ estimate, signedIn }: { estimate: FeasibilityE
   }[weather.status];
 
   async function analyze() {
+    setAnalysis(null);
     setBusy(true);
     try {
       setAnalysis({ snapshot, message: await explainFeasibility(estimate) });
@@ -60,8 +61,8 @@ export function GameFeasibility({ estimate, signedIn }: { estimate: FeasibilityE
         </li>
       </ul>
       <div className="game-feasibility-ai">
-        <button type="button" className="btn" disabled={busy || !signedIn} onClick={() => void analyze()}>
-          {busy ? '正在分析…' : signedIn ? '让 AI 分析' : '登录后可用 AI 分析'}
+        <button type="button" className="btn primary" disabled={busy} onClick={signedIn ? analyze : onAuth}>
+          {busy ? '正在分析…' : signedIn ? '让 AI 分析' : '登录后使用 AI 分析'}
         </button>
         {analysis?.snapshot === snapshot && <p aria-live="polite">{analysis.message}</p>}
       </div>
