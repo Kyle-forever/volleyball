@@ -523,6 +523,27 @@ export default function App() {
     </>
   );
 
+  const poseEntry = (
+    <button type="button" className="pose-entry" aria-haspopup="dialog" onClick={() => setPoseOpen(true)}>
+      <svg viewBox="0 0 100 80" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" aria-hidden="true">
+        <path d="M5 22V6h16M79 74h16V58M5 58v16h16" strokeWidth="2" opacity=".55" />
+        <circle cx="46" cy="15" r="7" fill="currentColor" stroke="none" />
+        <path d="M42 28 28 46 49 50 41 69M28 46 20 57 12 69M42 28 56 38 77 33" strokeLinejoin="round" />
+        <path d="M42 28 61 33 77 33" strokeWidth="3" />
+        <g fill="#ffae79" stroke="none">
+          <circle cx="28" cy="46" r="4"/><circle cx="49" cy="50" r="4"/><circle cx="56" cy="38" r="4"/>
+          <circle cx="82" cy="17" r="10"/>
+        </g>
+        <path d="M73 17q10 2 12-9M82 15q7 2 8 8M82 15q-3 7 1 12" stroke="#24382e" strokeWidth="1.5"/>
+      </svg>
+      <span>
+        <strong>排球垫球动作分析</strong>
+        <small>选取 5–15 秒视频，查看姿势和改进建议</small>
+      </span>
+      <b>开始复盘 <span aria-hidden="true">→</span></b>
+    </button>
+  );
+
   return (
     <main className="shell">
       {showSplash && <Splash onFinish={() => setShowSplash(false)} />}
@@ -546,31 +567,22 @@ export default function App() {
         <>
           {detailView}
           <div hidden={Boolean(detailId)}>
-            <section className="hero">
-              <div className="headline">
-                <div className="eyebrow">{SPORTS[selectedSport].label} · 今晚，去碰个球</div>
-                <h1>
-                  附近有球局，
-                  <br />
-                  就差一个你。
-                </h1>
-                <p>一句话说清想怎么打，AI 结合风况、人数和位置偏好，给出可改可执行的组局方案。</p>
-                <div className="courtmark" />
+            {selectedSport === 'volleyball' && poseEntry}
+            {draft.indoor ? (
+              <div className="context-bar context-bar--indoor" role="note">
+                已选室内场地，无需参考室外天气。
               </div>
-              {draft.indoor ? (
-                <div className="tile">已选室内场地，无需参考室外天气。</div>
-              ) : (
-                <WeatherCard
-                  current={current}
-                  assessment={assessment}
-                  loading={weatherLoading}
-                  error={weatherError}
-                  alternatives={alternatives}
-                  onRefresh={() => void loadWeather()}
-                  onPickTime={(iso) => handleDraftChange({ startsAt: iso })}
-                />
-              )}
-            </section>
+            ) : (
+              <WeatherCard
+                current={current}
+                assessment={assessment}
+                loading={weatherLoading}
+                error={weatherError}
+                alternatives={alternatives}
+                onRefresh={() => void loadWeather()}
+                onPickTime={(iso) => handleDraftChange({ startsAt: iso })}
+              />
+            )}
 
             <GameList
               games={games}
@@ -624,19 +636,6 @@ export default function App() {
             )}
 
             <section className="lower">
-              <div
-                className="tile"
-                role="button"
-                tabIndex={0}
-                onClick={() => setPoseOpen(true)}
-                onKeyDown={(event) => event.key === 'Enter' && setPoseOpen(true)}
-              >
-                <div>
-                  <h3>练完了？复盘一个动作</h3>
-                  <p>选择垫球视频，本地看看关键姿势提示</p>
-                </div>
-                <span className="arrow">↗</span>
-              </div>
               <div
                 className="tile"
                 role="button"
