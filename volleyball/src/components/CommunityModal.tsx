@@ -39,9 +39,14 @@ import type { SessionUser } from '../data/games';
 interface CommunityModalProps {
   user: SessionUser;
   onClose: () => void;
+  view?: 'community' | 'friends';
 }
 
 type CommunityTab = 'forum' | 'friends' | 'messages';
+
+export function FriendsModal({ user, onClose }: { user: SessionUser; onClose: () => void }) {
+  return <CommunityModal user={user} onClose={onClose} view="friends" />;
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : '操作失败，请稍后重试。';
@@ -82,8 +87,9 @@ function friendStateLabel(state: UserSearchResult['state']): string {
   return '尚未添加';
 }
 
-export function CommunityModal({ user, onClose }: CommunityModalProps) {
-  const [tab, setTab] = useState<CommunityTab>('forum');
+export function CommunityModal({ user, onClose, view = 'community' }: CommunityModalProps) {
+  const isFriendsView = view === 'friends';
+  const [tab, setTab] = useState<CommunityTab>(isFriendsView ? 'friends' : 'forum');
 
   const [posts, setPosts] = useState<ForumPost[]>([]);
   const [postsLoading, setPostsLoading] = useState(true);
@@ -157,10 +163,13 @@ export function CommunityModal({ user, onClose }: CommunityModalProps) {
   }, [user]);
 
   useEffect(() => {
+    if (isFriendsView) {
+      void refreshFriends();
+      void refreshConversations();
+      return;
+    }
     void refreshForum();
-    void refreshFriends();
-    void refreshConversations();
-  }, [refreshForum, refreshFriends, refreshConversations]);
+  }, [isFriendsView, refreshForum, refreshFriends, refreshConversations]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -383,56 +392,71 @@ export function CommunityModal({ user, onClose }: CommunityModalProps) {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <section className="community-modal" role="dialog" aria-modal="true" aria-label="球友社区">
+      <section
+        className="community-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={isFriendsView ? '球友与私信' : '球友社区'}
+      >
         <header className="community-head">
-          <p className="eyebrow">球友社区</p>
-          <h2>一起聊球，也一起约球</h2>
-          <p>在论坛分享经验，添加球友，再约一场说走就走的球局。</p>
-          <button type="button" className="community-close" aria-label="关闭社区" onClick={onClose}>
+          <p className="eyebrow">{isFriendsView ? '球友' : '球友社区'}</p>
+          <h2>{isFriendsView ? '找到球友，说句话' : '一起聊球，也一起约球'}</h2>
+          <p>{isFriendsView ? '搜索同学、通过好友申请，再约一场说走就走的球。' : '在论坛分享约球、装备和训练心得。'}</p>
+          <button
+            type="button"
+            className="community-close"
+            aria-label={isFriendsView ? '关闭球友与私信' : '关闭社区'}
+            onClick={onClose}
+          >
             ×
           </button>
         </header>
 
-        <div className="community-tabs" role="tablist" aria-label="社区栏目">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'forum'}
-            className={`community-tab${tab === 'forum' ? ' is-active' : ''}`}
-            onClick={() => setTab('forum')}
-          >
-            论坛
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'friends'}
-            className={`community-tab${tab === 'friends' ? ' is-active' : ''}`}
-            onClick={() => {
-              setTab('friends');
-              void refreshFriends();
-            }}
-          >
-            球友
-            {incomingCount > 0 && <span className="community-badge">{incomingCount}</span>}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'messages'}
-            className={`community-tab${tab === 'messages' ? ' is-active' : ''}`}
-            onClick={() => {
-              setActivePeer(null);
-              setTab('messages');
-            }}
-          >
-            私信
-            {unreadCount > 0 && <span className="community-badge">{unreadCount}</span>}
-          </button>
-        </div>
+        {isFriendsView ? (
+          <div className="community-tabs" role="tablist" aria-label="球友栏目">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'friends'}
+              className={`community-tab${tab === 'friends' ? ' is-active' : ''}`}
+              onClick={() => {
+                setTab('friends');
+                void refreshFriends();
+              }}
+            >
+              球友
+              {incomingCount > 0 && <span className="community-badge">{incomingCount}</span>}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'messages'}
+              className={`community-tab${tab === 'messages' ? ' is-active' : ''}`}
+              onClick={() => {
+                setActivePeer(null);
+                setTab('messages');
+              }}
+            >
+              私信
+              {unreadCount > 0 && <span className="community-badge">{unreadCount}</span>}
+            </button>
+          </div>
+        ) : (
+          <div className="community-tabs" role="tablist" aria-label="社区栏目">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'forum'}
+              className={`community-tab${tab === 'forum' ? ' is-active' : ''}`}
+              onClick={() => setTab('forum')}
+            >
+              论坛
+            </button>
+          </div>
+        )}
 
         <div className="community-body">
-          {tab === 'forum' && (
+          {!isFriendsView && tab === 'forum' && (
             <>
               <form className="community-compose" onSubmit={(event) => void handleCreatePost(event)}>
                 <div className="community-compose-head">
@@ -581,7 +605,7 @@ export function CommunityModal({ user, onClose }: CommunityModalProps) {
             </>
           )}
 
-          {tab === 'friends' && (
+          {isFriendsView && tab === 'friends' && (
             <>
               <form className="community-search" onSubmit={(event) => void handleSearch(event)}>
                 <input
@@ -767,7 +791,7 @@ export function CommunityModal({ user, onClose }: CommunityModalProps) {
             </>
           )}
 
-          {tab === 'messages' && (
+          {isFriendsView && tab === 'messages' && (
             <>
               {activePeer ? (
                 <>

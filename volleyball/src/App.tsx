@@ -49,6 +49,9 @@ const PoseReviewModal = lazy(() =>
 const CommunityModal = lazy(() =>
   import('./components/CommunityModal').then((module) => ({ default: module.CommunityModal })),
 );
+const FriendsModal = lazy(() =>
+  import('./components/CommunityModal').then((module) => ({ default: module.FriendsModal })),
+);
 
 function gameFromLocation() {
   const hash = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.hash.slice(1));
@@ -76,6 +79,7 @@ export default function App() {
 
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [friendsOpen, setFriendsOpen] = useState(false);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [poseOpen, setPoseOpen] = useState(false);
@@ -551,6 +555,15 @@ export default function App() {
     setCommunityOpen(true);
   }, [user, notify]);
 
+  const handleOpenFriends = useCallback(() => {
+    if (!user) {
+      setAuthOpen(true);
+      notify('登录后查看球友与私信');
+      return;
+    }
+    setFriendsOpen(true);
+  }, [user, notify]);
+
   const handleOpenGameFromProfile = useCallback(
     (game: Game) => {
       setProfileOpen(false);
@@ -629,6 +642,7 @@ export default function App() {
         sport={selectedSport}
         onAuth={() => setAuthOpen(true)}
         onSignOut={() => void handleSignOut()}
+        onFriends={handleOpenFriends}
         onCommunity={handleOpenCommunity}
         onProfile={handleOpenProfile}
         onSwitchSport={selectedSport ? handleSwitchSport : undefined}
@@ -749,6 +763,17 @@ export default function App() {
           }
         >
           <CommunityModal user={user} onClose={() => setCommunityOpen(false)} />
+        </Suspense>
+      )}
+      {friendsOpen && user && (
+        <Suspense
+          fallback={
+            <div className="modal-back">
+              <p className="game-detail">正在加载球友与私信…</p>
+            </div>
+          }
+        >
+          <FriendsModal user={user} onClose={() => setFriendsOpen(false)} />
         </Suspense>
       )}
       {profileOpen && user && (

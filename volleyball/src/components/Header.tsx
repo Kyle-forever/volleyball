@@ -8,6 +8,7 @@ interface HeaderProps {
   sport?: SportId | null;
   onAuth: () => void;
   onSignOut: () => void;
+  onFriends?: () => void;
   onCommunity?: () => void;
   onProfile?: () => void;
   onSwitchSport?: () => void;
@@ -20,6 +21,7 @@ export function Header({
   sport,
   onAuth,
   onSignOut,
+  onFriends,
   onCommunity,
   onProfile,
   onSwitchSport,
@@ -41,7 +43,11 @@ export function Header({
       </div>
       <div className="topright">
         <span className="links">
-          约球 · 球友 ·{' '}
+          约球 ·{' '}
+          <button type="button" className="link-button" onClick={onFriends}>
+            球友
+          </button>
+          {' · '}
           <button type="button" className="link-button" onClick={onCommunity}>
             社区
           </button>

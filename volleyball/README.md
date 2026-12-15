@@ -31,7 +31,7 @@
 | GPS 距离       | 浏览器定位计算到各球场距离，按距离推荐/排序；失败自动回退手动选择           | `src/data/geolocation.ts`、`src/domain/geo.ts`、`src/components/GameList.tsx` |
 | 自定义场地数量 | 草稿与发布支持设置最多同时开 1—6 块场地，超出命名球场的部分按虚拟槽位排轮换 | `src/domain/draft.ts`、`src/domain/plan.ts`、`src/components/Planner.tsx`     |
 | 个人中心       | 从“我的”或右上角头像进入，查看我发起/我报名的球局统计与列表，编辑昵称、水平和位置偏好，上传头像与背景图 | `src/components/ProfileCenter.tsx`、`src/domain/profile.ts`、`src/data/games.ts` |
-| 球友社区       | 顶部“社区”进入：论坛发帖/评论/点赞，按账户名或昵称搜索球友、发送/回应好友申请，互为好友后可私信 | `src/components/CommunityModal.tsx`、`src/domain/community.ts`、`src/data/community.ts` |
+| 球友社区与球友 | 顶部“社区”进入论坛发帖/评论/点赞；顶部“球友”进入球友搜索、好友申请与私信 | `src/components/CommunityModal.tsx`、`src/domain/community.ts`、`src/data/community.ts` |
 
 ## 多运动版上线
 
@@ -53,8 +53,8 @@
 
 ### 社区、好友与私信说明
 
-- 顶部“社区”入口需要登录；论坛支持六个运动分类的发帖、评论、点赞，帖子作者可删除自己的帖子和评论。
-- “球友”页可按账户名或昵称搜索用户，发送好友申请；收到申请后可同意或拒绝，互为好友后可发送私信。
+- 顶部“社区”入口需要登录，只包含论坛：支持六个运动分类的发帖、评论、点赞，帖子作者可删除自己的帖子和评论。
+- 顶部“球友”入口需要登录，打开后包含“球友”和“私信”两个栏目：可按账户名或昵称搜索用户、发送好友申请，收到申请后可同意或拒绝；互为好友后可发送私信。
 - 云端数据存放在 `forum_posts`、`forum_comments`、`forum_post_likes`、`friendships`、`direct_messages` 表中，开启 RLS 限制写入权限，私信仅好友之间可发送；本地演示模式使用浏览器 localStorage 模拟数据。
 - 迁移 `202612150010_community.sql` 需先在 Supabase SQL Editor 执行；若提示社区功能尚未启用，就是尚未执行该迁移。
 
@@ -162,7 +162,7 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 
 ## 测试与质量
 
-- 89 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验与首屏渲染；
+- 90 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验与首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 
