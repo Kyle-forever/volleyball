@@ -250,7 +250,6 @@ export function ProfileCenter({
               {avatarUrl ? <img src={avatarUrl} alt="" /> : displayName.slice(0, 1) || '球'}
             </div>
             <div className="profile-identity-text">
-              <p className="profile-kicker">个人中心</p>
               <h2 id="profile-center-title">{displayName}</h2>
               <p className="profile-handle">
                 @{user.username} · {mode === 'cloud' ? 'Supabase 云端' : '本地演示模式'}
