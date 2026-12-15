@@ -1454,3 +1454,113 @@ textarea:focus-visible {
   padding: 6px 12px;
   color: var(--bad);
 }
+
+.sport-picker {
+  grid-column: 1 / -1;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.controls .sport-picker select {
+  min-height: 58px;
+  font-size: 18px;
+  font-weight: 750;
+}
+
+.signup-positions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+  padding: 5px 0 0;
+  border: 0;
+}
+
+.signup-positions legend {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.signup-positions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.signup-positions label:has(input:checked) {
+  background: var(--court);
+  border-color: var(--lime-ink);
+}
+
+.signup-positions input {
+  accent-color: var(--lime-ink);
+}
+
+.signup-positions small {
+  color: var(--lime-ink);
+}
+
+.game-detail-signup {
+  flex: 0 1 420px;
+}
+
+.signup-position-summary {
+  max-width: 42%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.game-feasibility {
+  margin-top: 18px;
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.game-feasibility-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.game-feasibility-head h2,
+.game-feasibility-head p {
+  margin: 0;
+}
+
+.game-feasibility-head strong {
+  font-size: clamp(27px, 5vw, 42px);
+  font-variant-numeric: tabular-nums;
+  color: var(--lime-ink);
+}
+
+.game-feasibility-head p {
+  color: var(--lime-ink);
+}
+
+.game-feasibility ul {
+  margin: 14px 0;
+  padding-left: 20px;
+}
+
+.game-feasibility li + li {
+  margin-top: 6px;
+}
+
+.game-feasibility-ai p {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  background: var(--panel-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

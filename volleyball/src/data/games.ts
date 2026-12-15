@@ -14,6 +14,7 @@ export interface GameRegistration {
   playerId: string;
   name: string;
   position: PositionId | null;
+  positions?: PositionId[];
 }
 
 export interface Game {
@@ -42,6 +43,7 @@ export interface SessionUser {
 interface RawRegistration {
   player_id: string;
   preferred_position: string | null;
+  preferred_positions?: unknown;
   profiles: { nickname: string } | { nickname: string }[] | null;
 }
 
@@ -174,6 +176,13 @@ function mapGame(row: RawGame): Game {
       playerId: item.player_id,
       name: profile?.nickname ?? '球友',
       position,
+      positions: Array.isArray(item.preferred_positions)
+        ? [
+            ...new Set(
+              item.preferred_positions.filter((id): id is PositionId => POSITION_SET.has(id as PositionId)),
+            ),
+          ]
+        : [],
     };
   });
   return {
@@ -201,7 +210,7 @@ export async function listGames(): Promise<Game[]> {
   }
   const { data, error } = await supabase
     .from('games')
-    .select('*,registrations(player_id,preferred_position,profiles(nickname))')
+    .select('*,registrations(*,profiles(nickname))')
     .neq('status', 'cancelled')
     .gte('starts_at', new Date(Date.now() - 3_600_000).toISOString())
     .order('starts_at');
@@ -279,7 +288,7 @@ export async function createGame(draft: Draft, hostName?: string): Promise<strin
 export async function joinGame(
   gameId: string,
   user: SessionUser | null,
-  position: PositionId | null = null,
+  positions: PositionId[] = [],
 ): Promise<void> {
   if (isLocalMode()) {
     const games = readDemoGames();
@@ -291,7 +300,8 @@ export async function joinGame(
     target.registrations.push({
       playerId: user?.id ?? `guest-${Date.now()}`,
       name: user?.name ?? '我',
-      position,
+      position: positions[0] ?? null,
+      positions,
     });
     writeDemoGames(games);
     return;
@@ -299,7 +309,8 @@ export async function joinGame(
   if (!supabase) throw new Error('云端未配置');
   const { error } = await supabase.rpc('join_game', {
     p_game_id: gameId,
-    p_position: position,
+    p_position: positions[0] ?? null,
+    ...(positions.length > 0 ? { p_positions: positions } : {}),
   });
   if (error) throw new Error(error.message.includes('已满') ? '球局已满' : error.message);
 }

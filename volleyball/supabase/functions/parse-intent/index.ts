@@ -33,9 +33,61 @@ const SYSTEM_PROMPT = `你是校园野球局（排球、足球、篮球、乒乓
 3. 新手多 → newbie 占比约 60%；熟手多 → advanced 占比约 45%。
 4. 不确定就降低 confidence，不要猜。`;
 
+const FEASIBILITY_PROMPT = `你是校园野球局的组局参谋。收到的 JSON 是程序计算的汇总数据。只输出 JSON，格式为 {"explanation":"一到两句简短中文"}。说明最影响成局的因素，并给出一条可操作的建议。按实际报名、位置缺口和天气数据分析。percent 是固定的规则估计，不改写数字，也不当作统计概率。预报缺失时提醒确认；室内场地忽略室外天气。只参考收到的数据，不猜测，不编造新数字。`;
+
 interface RequestBody {
+  task?: unknown;
+  metrics?: unknown;
   text?: unknown;
   now?: unknown;
+}
+
+function feasibilityMetrics(input: unknown): string {
+  if (!input || typeof input !== 'object') return '';
+  const data = input as Record<string, unknown>;
+  const number = (value: unknown, max: number) =>
+    typeof value === 'number' && Number.isFinite(value)
+      ? Math.round(Math.max(0, Math.min(max, value)))
+      : null;
+  const sport = ['volleyball', 'football', 'basketball', 'tableTennis', 'tennis', 'badminton'].find(
+    (item) => item === data.sport,
+  );
+  const target = number(data.target, 36);
+  const registered = number(data.registered, 36);
+  const percent = number(data.percent, 100);
+  if (!sport || !target || registered === null || percent === null) return '';
+
+  const positions =
+    data.positions && typeof data.positions === 'object' ? (data.positions as Record<string, unknown>) : null;
+  const allowedPositions = ['一传', '主攻', '副攻', '二传', '自由人'];
+  const gaps = Array.isArray(positions?.gaps)
+    ? positions.gaps.slice(0, 5).flatMap((gap: unknown) => {
+        if (!gap || typeof gap !== 'object') return [];
+        const item = gap as Record<string, unknown>;
+        const position = allowedPositions.find((label) => label === item.position);
+        const count = number(item.count, 4);
+        return position && count ? [{ position, count }] : [];
+      })
+    : [];
+  const weather =
+    data.weather && typeof data.weather === 'object' ? (data.weather as Record<string, unknown>) : {};
+  const status =
+    ['good', 'caution', 'reschedule', '室内', '无预报'].find((item) => item === weather.status) ?? '无预报';
+
+  return JSON.stringify({
+    sport,
+    target,
+    registered,
+    missing: Math.max(0, target - registered),
+    percent,
+    positions: sport === 'volleyball' ? gaps : null,
+    weather: {
+      status,
+      wind: number(weather.wind, 250),
+      gust: number(weather.gust, 250),
+      rain: number(weather.rain, 100),
+    },
+  });
 }
 
 function json(body: unknown, status = 200): Response {
@@ -78,8 +130,11 @@ Deno.serve(async (request: Request) => {
   } catch {
     return json({ error: '请求体不是 JSON' }, 400);
   }
+  const feasibility = body.task === 'feasibility';
+  const metrics = feasibility ? feasibilityMetrics(body.metrics) : '';
+  if (feasibility && !metrics) return json({ error: '无效的组局指标' }, 400);
   const text = typeof body.text === 'string' ? body.text.trim().slice(0, 500) : '';
-  if (text.length < 2) return json({ error: '描述太短' }, 400);
+  if (!feasibility && text.length < 2) return json({ error: '描述太短' }, 400);
   const now = typeof body.now === 'string' ? body.now : new Date().toISOString();
 
   const controller = new AbortController();
@@ -94,10 +149,14 @@ Deno.serve(async (request: Request) => {
       body: JSON.stringify({
         model,
         temperature: 0.2,
+        ...(feasibility ? { max_tokens: 512 } : {}),
+        ...(feasibility && new URL(baseUrl).hostname === 'api.deepseek.com'
+          ? { thinking: { type: 'disabled' } }
+          : {}),
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: `当前时间：${now}\n用户说：${text}` },
+          { role: 'system', content: feasibility ? FEASIBILITY_PROMPT : SYSTEM_PROMPT },
+          { role: 'user', content: feasibility ? metrics : `当前时间：${now}\n用户说：${text}` },
         ],
       }),
       signal: controller.signal,

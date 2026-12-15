@@ -111,7 +111,7 @@ export function Planner(props: PlannerProps) {
       )}
 
       <div className="controls">
-        <label className="field">
+        <label className="field sport-picker">
           运动项目
           <select
             value={sport}

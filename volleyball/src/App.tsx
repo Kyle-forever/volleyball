@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
-import { GameDetails } from './components/GameDetails';
 import { GameList } from './components/GameList';
 import { Header } from './components/Header';
 import { Planner } from './components/Planner';
@@ -27,10 +26,17 @@ import { createDefaultDraft, sportDefaults, validateDraft } from './domain/draft
 import { diffPlans } from './domain/diff';
 import { mergeIntent, type IntentResult } from './domain/intent';
 import { buildPlan, mergePlayers } from './domain/plan';
-import type { Draft, PlayerInput, Plan, PositionId } from './domain/types';
+import {
+  VOLLEYBALL_SIGNUP_POSITIONS,
+  type Draft,
+  type PlayerInput,
+  type Plan,
+  type PositionId,
+} from './domain/types';
 import { assessWeather, findAlternativeWindows, sliceWindow, type HourlySeries } from './domain/weather';
 
 const GameChat = lazy(() => import('./components/GameChat'));
+const GameDetails = lazy(() => import('./components/GameDetails'));
 
 function gameFromLocation() {
   const hash = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.hash.slice(1));
@@ -131,7 +137,11 @@ export default function App() {
     return activeGame.registrations.map((registration, index) => ({
       id: registration.playerId || `reg-${index}`,
       name: registration.name,
-      positions: registration.position ? [registration.position] : ['flexible'],
+      positions: registration.positions?.length
+        ? registration.positions
+        : registration.position
+          ? [registration.position]
+          : ['flexible'],
       skill: 3,
       source: 'registration' as const,
     }));
@@ -224,15 +234,22 @@ export default function App() {
   }, [draft, plan, user, notify, loadGames]);
 
   const handleJoin = useCallback(
-    async (game: Game, position: PositionId | null) => {
+    async (game: Game, positions: PositionId[]) => {
       if (!user) {
         setAuthOpen(true);
         notify('先登录，再报名球局');
         return;
       }
+      if (
+        (game.sport ?? 'volleyball') === 'volleyball' &&
+        VOLLEYBALL_SIGNUP_POSITIONS.filter((id) => positions.includes(id)).length < 2
+      ) {
+        notify('请至少选择两个排球位置');
+        return;
+      }
       setJoiningId(game.id);
       try {
-        await joinGame(game.id, user, position);
+        await joinGame(game.id, user, positions);
         notify('报名成功');
         const sport = game.sport ?? 'volleyball';
         setDraft((previous) => ({
@@ -302,14 +319,17 @@ export default function App() {
       )}
 
       {detailId && !gameRoute.chat && (
-        <GameDetails
-          key={detailId}
-          game={detailGame}
-          loading={!gamesLoaded}
-          userId={user?.id}
-          joining={joiningId === detailId}
-          onJoin={(game, position) => void handleJoin(game, position)}
-        />
+        <Suspense fallback={<p className="game-detail">正在加载球局…</p>}>
+          <GameDetails
+            key={detailId}
+            game={detailGame}
+            loading={!gamesLoaded}
+            userId={user?.id}
+            joining={joiningId === detailId}
+            forecast={series}
+            onJoin={(game, positions) => void handleJoin(game, positions)}
+          />
+        </Suspense>
       )}
 
       <div hidden={Boolean(detailId)}>

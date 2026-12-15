@@ -2,20 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 import type { Game } from '../data/games';
 import { formatTime } from '../domain/draft';
 import { SPORTS } from '../domain/sports';
-import { COURT_LABELS, POSITION_LABELS, type PositionId } from '../domain/types';
-
-const JOIN_POSITIONS = ['receiver', 'outside', 'middle', 'setter', 'libero'] as const;
+import { estimateFeasibility } from '../domain/feasibility';
+import { assessWeather, sliceWindow, type HourlySeries } from '../domain/weather';
+import { GameFeasibility } from './GameFeasibility';
+import { COURT_LABELS, POSITION_LABELS, VOLLEYBALL_SIGNUP_POSITIONS, type PositionId } from '../domain/types';
 
 interface GameDetailsProps {
   game: Game | null;
   loading: boolean;
   userId?: string;
   joining: boolean;
-  onJoin: (game: Game, position: PositionId | null) => void;
+  forecast: HourlySeries | null;
+  onJoin: (game: Game, positions: PositionId[]) => void;
 }
 
-export function GameDetails({ game, loading, userId, joining, onJoin }: GameDetailsProps) {
-  const [position, setPosition] = useState<PositionId | null>(null);
+export default function GameDetails({ game, loading, userId, joining, forecast, onJoin }: GameDetailsProps) {
+  const [positions, setPositions] = useState<PositionId[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const gameId = game?.id;
 
@@ -40,6 +42,19 @@ export function GameDetails({ game, loading, userId, joining, onJoin }: GameDeta
   const joined = game.registrations.some((player) => player.playerId === userId);
   const full = seats === 0 || game.status === 'full';
   const closed = game.status !== 'open' && !full;
+  const needsPositions = sport === 'volleyball' && !joined && !full && !closed;
+  const estimate = estimateFeasibility({
+    sport,
+    target: game.maxPlayers,
+    registrations: game.registrations.map((player) =>
+      player.positions?.length ? player.positions : player.position ? [player.position] : [],
+    ),
+    indoor: game.indoor ?? false,
+    weather: assessWeather(
+      forecast ? sliceWindow(forecast, game.startsAt, game.durationMin ?? 120) : null,
+      sport,
+    ),
+  });
   const date = new Date(game.startsAt);
   const dateLabel = Number.isNaN(date.getTime())
     ? '时间待定'
@@ -94,30 +109,33 @@ export function GameDetails({ game, loading, userId, joining, onJoin }: GameDeta
             </p>
           </div>
           <div className="game-detail-signup">
-            {sport === 'volleyball' && !joined && !full && !closed && (
-              <label className="field">
-                偏好位置
-                <select
-                  value={position ?? ''}
-                  disabled={joining}
-                  onChange={(event) =>
-                    setPosition(JOIN_POSITIONS.find((id) => id === event.target.value) ?? null)
-                  }
-                >
-                  <option value="">不限位置</option>
-                  {JOIN_POSITIONS.map((id) => (
-                    <option key={id} value={id}>
-                      {POSITION_LABELS[id]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {needsPositions && (
+              <fieldset className="signup-positions" disabled={joining}>
+                <legend>偏好位置 · 至少选 2 个</legend>
+                {VOLLEYBALL_SIGNUP_POSITIONS.map((id) => (
+                  <label key={id}>
+                    <input
+                      type="checkbox"
+                      checked={positions.includes(id)}
+                      onChange={(event) =>
+                        setPositions(
+                          event.target.checked
+                            ? [...positions, id]
+                            : positions.filter((position) => position !== id),
+                        )
+                      }
+                    />
+                    {POSITION_LABELS[id]}
+                  </label>
+                ))}
+                <small aria-live="polite">已选 {positions.length} 个</small>
+              </fieldset>
             )}
             <button
               type="button"
               className="btn primary"
-              disabled={joined || full || closed || joining}
-              onClick={() => onJoin(game, sport === 'volleyball' ? position : null)}
+              disabled={joined || full || closed || joining || (needsPositions && positions.length < 2)}
+              onClick={() => onJoin(game, sport === 'volleyball' ? positions : [])}
             >
               {joined
                 ? '已加入球局'
@@ -152,14 +170,21 @@ export function GameDetails({ game, loading, userId, joining, onJoin }: GameDeta
                 <span className="game-detail-player-name">{player.name}</span>
                 {player.playerId === game.hostId && <span className="game-detail-role">发起人</span>}
                 {player.playerId === userId && <span className="game-detail-role">我</span>}
-                {sport === 'volleyball' && player.position && (
-                  <span className="game-detail-role">{POSITION_LABELS[player.position]}</span>
+                {sport === 'volleyball' && (
+                  <span className="game-detail-role signup-position-summary">
+                    {player.positions?.length
+                      ? player.positions.map((position) => POSITION_LABELS[position]).join('、')
+                      : player.position
+                        ? POSITION_LABELS[player.position]
+                        : '未填位置'}
+                  </span>
                 )}
               </li>
             ))}
           </ul>
         )}
       </section>
+      {!closed && <GameFeasibility estimate={estimate} signedIn={Boolean(userId)} />}
     </section>
   );
 }
