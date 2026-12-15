@@ -155,8 +155,8 @@ export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
       >
         <div className="pose-head">
           <div>
-            <p className="pose-kicker">本地视频复盘 · 垫球</p>
-            <h2 id="pose-title">复盘一个动作</h2>
+            <p className="pose-kicker">本机分析 · 视频不上传</p>
+            <h2 id="pose-title">排球垫球动作分析</h2>
           </div>
           <button type="button" className="btn ghost pose-close" aria-label="关闭复盘" onClick={handleClose}>
             ×
@@ -278,8 +278,8 @@ export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
                   accept="video/*"
                   onChange={handleFileChange}
                 />
-                <label htmlFor="pose-file" className="btn pose-pick-label">
-                  {file ? '重新选择视频' : '选择视频'}
+                <label htmlFor="pose-file" className={file ? 'btn pose-pick-label' : 'btn primary pose-pick-label'}>
+                  {file ? '重新选择视频' : '选择垫球视频'}
                 </label>
                 <span className="pose-file-name">{file ? file.name : '还没有选择视频'}</span>
                 <p className="pose-pick-tip">支持手机/电脑里的常见视频文件，建议文件不要过大。</p>
