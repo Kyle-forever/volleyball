@@ -41,6 +41,9 @@ import { assessWeather, findAlternativeWindows, sliceWindow, type HourlySeries }
 
 const GameChat = lazy(() => import('./components/GameChat'));
 const GameDetails = lazy(() => import('./components/GameDetails'));
+const PoseReviewModal = lazy(() =>
+  import('./components/PoseReviewModal').then((module) => ({ default: module.PoseReviewModal })),
+);
 
 function gameFromLocation() {
   const hash = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.hash.slice(1));
@@ -68,6 +71,7 @@ export default function App() {
 
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [poseOpen, setPoseOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [coords, setCoords] = useState<Coords | null>(null);
   const [locating, setLocating] = useState(false);
@@ -624,12 +628,12 @@ export default function App() {
                 className="tile"
                 role="button"
                 tabIndex={0}
-                onClick={() => notify('动作复盘：上传视频做姿势提示，列入下一阶段')}
-                onKeyDown={(event) => event.key === 'Enter' && notify('动作复盘：上传视频做姿势提示，列入下一阶段')}
+                onClick={() => setPoseOpen(true)}
+                onKeyDown={(event) => event.key === 'Enter' && setPoseOpen(true)}
               >
                 <div>
                   <h3>练完了？复盘一个动作</h3>
-                  <p>上传垫球或发球视频，看看关键姿势提示</p>
+                  <p>选择垫球视频，本地看看关键姿势提示</p>
                 </div>
                 <span className="arrow">↗</span>
               </div>
@@ -659,6 +663,17 @@ export default function App() {
       )}
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onSubmit={handleAuth} />}
+      {poseOpen && (
+        <Suspense
+          fallback={
+            <div className="modal-back">
+              <p className="game-detail">正在加载姿态复盘…</p>
+            </div>
+          }
+        >
+          <PoseReviewModal onClose={() => setPoseOpen(false)} />
+        </Suspense>
+      )}
       <Toast message={toast} />
     </main>
   );
