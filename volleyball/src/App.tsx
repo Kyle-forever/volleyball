@@ -3,8 +3,8 @@ import { AuthModal } from './components/AuthModal';
 import { GameList } from './components/GameList';
 import { Header } from './components/Header';
 import { Planner } from './components/Planner';
-import { hasSeenSplash, Splash } from './components/Splash';
 import { SessionRunner } from './components/SessionRunner';
+import { hasSeenSplash, Splash } from './components/Splash';
 import { Toast } from './components/Toast';
 import { WeatherCard } from './components/WeatherCard';
 import {
