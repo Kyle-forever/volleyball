@@ -48,6 +48,7 @@ export function createDefaultDraft(now = new Date()): Draft {
     targetPlayers: 18,
     skillMix,
     positionPrefs: {
+      receiver: 0,
       setter: 3,
       outside: 5,
       middle: 3,

@@ -1,18 +1,21 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Game } from '../data/games';
 import { formatTime } from '../domain/draft';
 import { SPORTS } from '../domain/sports';
-import { COURT_LABELS, POSITION_LABELS } from '../domain/types';
+import { COURT_LABELS, POSITION_LABELS, type PositionId } from '../domain/types';
+
+const JOIN_POSITIONS = ['receiver', 'outside', 'middle', 'setter', 'libero'] as const;
 
 interface GameDetailsProps {
   game: Game | null;
   loading: boolean;
   userId?: string;
   joining: boolean;
-  onJoin: (game: Game) => void;
+  onJoin: (game: Game, position: PositionId | null) => void;
 }
 
 export function GameDetails({ game, loading, userId, joining, onJoin }: GameDetailsProps) {
+  const [position, setPosition] = useState<PositionId | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const gameId = game?.id;
 
@@ -90,22 +93,43 @@ export function GameDetails({ game, loading, userId, joining, onJoin }: GameDeta
               {count} 人已报名
             </p>
           </div>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={joined || full || closed || joining}
-            onClick={() => onJoin(game)}
-          >
-            {joined
-              ? '已加入球局'
-              : joining
-                ? '报名中…'
-                : full
-                  ? '已满员'
-                  : closed
-                    ? '报名已关闭'
-                    : '加入球局'}
-          </button>
+          <div className="game-detail-signup">
+            {sport === 'volleyball' && !joined && !full && !closed && (
+              <label className="field">
+                偏好位置
+                <select
+                  value={position ?? ''}
+                  disabled={joining}
+                  onChange={(event) =>
+                    setPosition(JOIN_POSITIONS.find((id) => id === event.target.value) ?? null)
+                  }
+                >
+                  <option value="">不限位置</option>
+                  {JOIN_POSITIONS.map((id) => (
+                    <option key={id} value={id}>
+                      {POSITION_LABELS[id]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button
+              type="button"
+              className="btn primary"
+              disabled={joined || full || closed || joining}
+              onClick={() => onJoin(game, sport === 'volleyball' ? position : null)}
+            >
+              {joined
+                ? '已加入球局'
+                : joining
+                  ? '报名中…'
+                  : full
+                    ? '已满员'
+                    : closed
+                      ? '报名已关闭'
+                      : '加入球局'}
+            </button>
+          </div>
         </div>
 
         {count === 0 ? (

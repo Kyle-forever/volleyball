@@ -1249,6 +1249,17 @@ textarea:focus-visible {
   padding: 16px clamp(14px, 3vw, 24px);
 }
 
+.game-detail-signup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.game-detail-signup select {
+  min-width: 120px;
+}
+
 .game-detail-roster-head h2,
 .game-detail-roster-head p {
   margin: 0;

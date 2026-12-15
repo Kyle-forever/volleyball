@@ -1,7 +1,7 @@
 ﻿import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { isSport, isRacketSport, type SportId, type RacketFormat } from '../domain/sports';
 import { toLocalInput } from '../domain/draft';
-import { COURTS, COURT_LABELS, type CourtId, type Draft, type PositionId } from '../domain/types';
+import { COURTS, COURT_LABELS, POSITIONS, type CourtId, type Draft, type PositionId } from '../domain/types';
 import { CLOUD_ENABLED, SUPABASE_KEY, SUPABASE_URL } from './config';
 
 export const supabase: SupabaseClient | null = CLOUD_ENABLED
@@ -62,7 +62,7 @@ interface RawGame {
   registrations: RawRegistration[] | null;
 }
 
-const POSITION_SET = new Set<PositionId>(['setter', 'outside', 'middle', 'opposite', 'libero', 'flexible']);
+const POSITION_SET = new Set(POSITIONS.map(({ id }) => id));
 const DEMO_STORAGE_KEY = 'yqj-demo-games-v1';
 
 let mode: DataMode = supabase ? 'cloud' : 'demo';
@@ -276,7 +276,11 @@ export async function createGame(draft: Draft, hostName?: string): Promise<strin
   return data.id as string;
 }
 
-export async function joinGame(gameId: string, user: SessionUser | null): Promise<void> {
+export async function joinGame(
+  gameId: string,
+  user: SessionUser | null,
+  position: PositionId | null = null,
+): Promise<void> {
   if (isLocalMode()) {
     const games = readDemoGames();
     const target = games.find((game) => game.id === gameId);
@@ -287,7 +291,7 @@ export async function joinGame(gameId: string, user: SessionUser | null): Promis
     target.registrations.push({
       playerId: user?.id ?? `guest-${Date.now()}`,
       name: user?.name ?? '我',
-      position: null,
+      position,
     });
     writeDemoGames(games);
     return;
@@ -295,7 +299,7 @@ export async function joinGame(gameId: string, user: SessionUser | null): Promis
   if (!supabase) throw new Error('云端未配置');
   const { error } = await supabase.rpc('join_game', {
     p_game_id: gameId,
-    p_position: null,
+    p_position: position,
   });
   if (error) throw new Error(error.message.includes('已满') ? '球局已满' : error.message);
 }

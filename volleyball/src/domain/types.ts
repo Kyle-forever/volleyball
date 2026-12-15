@@ -1,6 +1,6 @@
 /** 领域类型：整个应用只依赖这一份词汇表。 */
 
-export type PositionId = 'setter' | 'outside' | 'middle' | 'opposite' | 'libero' | 'flexible';
+export type PositionId = 'receiver' | 'setter' | 'outside' | 'middle' | 'opposite' | 'libero' | 'flexible';
 
 export interface PositionMeta {
   id: PositionId;
@@ -9,6 +9,7 @@ export interface PositionMeta {
 }
 
 export const POSITIONS: readonly PositionMeta[] = [
+  { id: 'receiver', label: '一传', short: '一' },
   { id: 'setter', label: '二传', short: '二' },
   { id: 'outside', label: '主攻', short: '主' },
   { id: 'middle', label: '副攻', short: '副' },
@@ -18,6 +19,7 @@ export const POSITIONS: readonly PositionMeta[] = [
 ] as const;
 
 export const POSITION_LABELS: Record<PositionId, string> = {
+  receiver: '一传',
   setter: '二传',
   outside: '主攻',
   middle: '副攻',

@@ -27,7 +27,7 @@ import { createDefaultDraft, sportDefaults, validateDraft } from './domain/draft
 import { diffPlans } from './domain/diff';
 import { mergeIntent, type IntentResult } from './domain/intent';
 import { buildPlan, mergePlayers } from './domain/plan';
-import type { Draft, PlayerInput, Plan } from './domain/types';
+import type { Draft, PlayerInput, Plan, PositionId } from './domain/types';
 import { assessWeather, findAlternativeWindows, sliceWindow, type HourlySeries } from './domain/weather';
 
 function gameFromLocation(): string | null {
@@ -220,7 +220,7 @@ export default function App() {
   }, [draft, plan, user, notify, loadGames]);
 
   const handleJoin = useCallback(
-    async (game: Game) => {
+    async (game: Game, position: PositionId | null) => {
       if (!user) {
         setAuthOpen(true);
         notify('先登录，再报名球局');
@@ -228,7 +228,7 @@ export default function App() {
       }
       setJoiningId(game.id);
       try {
-        await joinGame(game.id, user);
+        await joinGame(game.id, user, position);
         notify('报名成功');
         const sport = game.sport ?? 'volleyball';
         setDraft((previous) => ({
@@ -289,7 +289,7 @@ export default function App() {
           loading={!gamesLoaded}
           userId={user?.id}
           joining={joiningId === detailId}
-          onJoin={(game) => void handleJoin(game)}
+          onJoin={(game, position) => void handleJoin(game, position)}
         />
       )}
 
