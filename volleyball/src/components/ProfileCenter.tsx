@@ -135,7 +135,7 @@ export function ProfileCenter({
       setAvatarUrl(next.avatarUrl);
       setCoverUrl(next.coverUrl);
       setMessage('资料已保存');
-      onProfileSaved({ ...user, name: next.nickname, avatarUrl: next.avatarUrl, coverUrl: next.coverUrl });
+      onProfileSaved({ ...user, preferredPositions: next.preferredPositions, name: next.nickname, avatarUrl: next.avatarUrl, coverUrl: next.coverUrl });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '资料保存失败，请稍后重试');
     } finally {

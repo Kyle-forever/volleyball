@@ -30,6 +30,7 @@ interface OpenMeteoResponse {
     time?: string[];
     wind_speed_10m?: number[];
     wind_gusts_10m?: number[];
+    temperature_2m?: number[];
     precipitation_probability?: number[];
   };
 }
@@ -50,7 +51,7 @@ export async function fetchForecast(lat = WEATHER_LAT, lon = WEATHER_LON, signal
     latitude: String(lat),
     longitude: String(lon),
     current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m',
-    hourly: 'wind_speed_10m,wind_gusts_10m,precipitation_probability',
+    hourly: 'temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation_probability',
     forecast_days: '3',
     timezone: 'Asia/Shanghai',
   });
@@ -63,6 +64,7 @@ export async function fetchForecast(lat = WEATHER_LAT, lon = WEATHER_LON, signal
   }
   const series: HourlySeries = {
     time: hourly.time,
+    temperature: hourly.temperature_2m,
     wind: hourly.wind_speed_10m,
     gust: hourly.wind_gusts_10m,
     precip: hourly.precipitation_probability ?? hourly.time.map(() => 0),

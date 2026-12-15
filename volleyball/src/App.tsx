@@ -1,3 +1,4 @@
+import { SportGuide } from './components/SportGuide';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
 import { GameList } from './components/GameList';
@@ -165,7 +166,7 @@ export default function App() {
                   ...current,
                   name: profile.nickname || current.name,
                   avatarUrl: profile.avatarUrl,
-                  coverUrl: profile.coverUrl,
+                  coverUrl: profile.coverUrl, preferredPositions: profile.preferredPositions,
                 }
               : current,
           );
@@ -553,7 +554,7 @@ export default function App() {
             ...next,
             name: profile.nickname || next.name,
             avatarUrl: profile.avatarUrl,
-            coverUrl: profile.coverUrl,
+            coverUrl: profile.coverUrl, preferredPositions: profile.preferredPositions,
           });
         } catch {
           /* 资料增强失败不阻断登录 */
@@ -694,6 +695,11 @@ export default function App() {
         <>
           {detailView}
           <div hidden={Boolean(detailId)}>
+            {selectedSport === 'volleyball' && !detailId && (
+              <SportGuide games={games} loaded={gamesLoaded} user={user} draft={draft}
+                demo={mode === 'demo'} series={weatherError ? null : series}
+                onAuth={() => setAuthOpen(true)} onTime={(startsAt) => handleDraftChange({ startsAt })} />
+            )}
             {selectedSport === 'volleyball' && poseEntry}
             {draft.indoor ? (
               <div className="context-bar context-bar--indoor" role="note">

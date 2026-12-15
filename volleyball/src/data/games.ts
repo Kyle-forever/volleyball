@@ -49,6 +49,7 @@ export interface Game {
 }
 
 export interface SessionUser {
+  preferredPositions?: PositionId[];
   id: string;
   username: string;
   name: string;

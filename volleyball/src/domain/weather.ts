@@ -2,6 +2,7 @@
 
 export interface HourlySeries {
   time: string[];
+  temperature?: number[];
   wind: number[];
   gust: number[];
   precip: number[];
@@ -10,6 +11,7 @@ export interface HourlySeries {
 
 export interface WindowSample {
   time: string;
+  temperature?: number;
   wind: number;
   gust: number;
   precip: number;
@@ -86,6 +88,7 @@ export function sliceWindow(series: HourlySeries, startISO: string, durationMin:
     if (time.getTime() > end.getTime()) break;
     samples.push({
       time: normalizeTime(raw),
+      temperature: series.temperature?.[index],
       wind: series.wind[index] ?? 0,
       gust: series.gust[index] ?? 0,
       precip: series.precip[index] ?? 0,
@@ -152,7 +155,13 @@ export function assessWeather(
   });
 
   const bad = windTone === 'bad' || gustTone === 'bad' || precipTone === 'bad';
-  const warn = windTone === 'warn' || gustTone === 'warn' || precipTone === 'warn';
+  const low = Math.min(...window.samples.map(s => Number.isFinite(s.temperature) ? s.temperature! : Infinity));
+  const cold = low <= 0;
+  if (cold) {
+    reasons.push(`时段最低 ${Math.round(low)}°C，建议优先考虑室内场地`);
+    factors.push({label:'最低气温', value: Math.round(low)+'°C', tone:'warn'});
+  }
+  const warn = cold || windTone === 'warn' || gustTone === 'warn' || precipTone === 'warn';
 
   if (gustTone === 'bad') reasons.push(`阵风最高 ${Math.round(window.maxGust)} km/h，高球会明显发飘`);
   if (windTone === 'bad') reasons.push(`持续风速 ${Math.round(window.maxWind)} km/h，球的落点和线路可能受影响`);
@@ -167,10 +176,10 @@ export function assessWeather(
     verdict === 'good'
       ? '风况平稳，适合开局'
       : verdict === 'caution'
-        ? '有风，建议谨慎确认'
-        : '风况不适合室外，建议改期';
+        ? '室外条件需确认'
+        : '室外条件不佳，建议改期';
 
-  let score = 100;
+  let score = cold ? 75 : 100;
   score -= Math.max(0, window.maxGust - gust.good) * 1.6;
   score -= Math.max(0, window.maxWind - wind.good) * 1.8;
   score -= Math.max(0, window.maxPrecip - precip.good) * 0.8;
