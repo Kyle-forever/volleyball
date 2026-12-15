@@ -546,31 +546,21 @@ export default function App() {
         <>
           {detailView}
           <div hidden={Boolean(detailId)}>
-            <section className="hero">
-              <div className="headline">
-                <div className="eyebrow">{SPORTS[selectedSport].label} · 今晚，去碰个球</div>
-                <h1>
-                  附近有球局，
-                  <br />
-                  就差一个你。
-                </h1>
-                <p>一句话说清想怎么打，AI 结合风况、人数和位置偏好，给出可改可执行的组局方案。</p>
-                <div className="courtmark" />
+            {draft.indoor ? (
+              <div className="context-bar context-bar--indoor" role="note">
+                已选室内场地，无需参考室外天气。
               </div>
-              {draft.indoor ? (
-                <div className="tile">已选室内场地，无需参考室外天气。</div>
-              ) : (
-                <WeatherCard
-                  current={current}
-                  assessment={assessment}
-                  loading={weatherLoading}
-                  error={weatherError}
-                  alternatives={alternatives}
-                  onRefresh={() => void loadWeather()}
-                  onPickTime={(iso) => handleDraftChange({ startsAt: iso })}
-                />
-              )}
-            </section>
+            ) : (
+              <WeatherCard
+                current={current}
+                assessment={assessment}
+                loading={weatherLoading}
+                error={weatherError}
+                alternatives={alternatives}
+                onRefresh={() => void loadWeather()}
+                onPickTime={(iso) => handleDraftChange({ startsAt: iso })}
+              />
+            )}
 
             <GameList
               games={games}
