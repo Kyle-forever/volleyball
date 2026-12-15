@@ -1,0 +1,547 @@
+-- 全新 Supabase 项目一次性初始化脚本
+-- 在 SQL Editor 中新建查询，粘贴本文件全部内容并运行。旧项目增量更新请按 migrations 顺序执行。
+
+-- ===== schema.sql =====
+-- 野球局 Supabase schema
+-- 在 Supabase SQL Editor 中执行；重复执行是安全的。
+create extension if not exists pgcrypto;
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  username text,
+  nickname text not null default '球友',
+  preferred_positions text[] not null default '{}',
+  skill_level text not null default '随和打',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.profiles add column if not exists username text;
+
+create table if not exists public.games (
+  id uuid primary key default gen_random_uuid(),
+  host_id uuid not null references public.profiles(id) on delete cascade,
+  title text not null check (char_length(title) between 2 and 60),
+  starts_at timestamptz not null,
+  court text not null check (court in ('西侧球场', '中间球场', '东侧球场')),
+  max_players integer not null check (max_players between 4 and 36),
+  skill_level text not null default '随和打',
+  status text not null default 'open' check (status in ('open', 'full', 'cancelled', 'finished')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.registrations (
+  game_id uuid not null references public.games(id) on delete cascade,
+  player_id uuid not null references public.profiles(id) on delete cascade,
+  preferred_position text,
+  created_at timestamptz not null default now(),
+  primary key (game_id, player_id)
+);
+
+alter table public.profiles enable row level security;
+alter table public.games enable row level security;
+alter table public.registrations enable row level security;
+
+-- 资料：所有人可读，本人可写
+drop policy if exists "profiles readable by everyone" on public.profiles;
+drop policy if exists "players create own profile" on public.profiles;
+drop policy if exists "players update own profile" on public.profiles;
+create policy "profiles readable by everyone" on public.profiles for select using (true);
+create policy "players create own profile" on public.profiles for insert to authenticated with check (id = auth.uid());
+create policy "players update own profile" on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+
+-- 账户名登录：注册时由 auth.users 触发器写入小写账户名，唯一索引兜底防止重复。
+create or replace function public.handle_new_user_profile()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, nickname, username)
+  values (
+    new.id,
+    coalesce(
+      nullif(btrim(new.raw_user_meta_data ->> 'nickname'), ''),
+      nullif(btrim(new.raw_user_meta_data ->> 'username'), ''),
+      '球友'
+    ),
+    nullif(lower(btrim(new.raw_user_meta_data ->> 'username')), '')
+  )
+  on conflict (id) do update
+    set username = coalesce(public.profiles.username, excluded.username);
+  return new;
+end;
+$$;
+
+alter function public.handle_new_user_profile() owner to postgres;
+revoke all on function public.handle_new_user_profile() from public, anon, authenticated;
+
+drop trigger if exists on_auth_user_created_profile on auth.users;
+create trigger on_auth_user_created_profile
+  after insert on auth.users
+  for each row execute function public.handle_new_user_profile();
+
+-- 球局：未取消的公开可读，只有主办人能改
+drop policy if exists "open games readable by everyone" on public.games;
+drop policy if exists "signed in players create games" on public.games;
+drop policy if exists "hosts update own games" on public.games;
+drop policy if exists "hosts cancel own games" on public.games;
+create policy "open games readable by everyone" on public.games for select using (status <> 'cancelled');
+create policy "signed in players create games" on public.games for insert to authenticated with check (host_id = auth.uid());
+create policy "hosts update own games" on public.games for update to authenticated using (host_id = auth.uid()) with check (host_id = auth.uid());
+create policy "hosts cancel own games" on public.games for delete to authenticated using (host_id = auth.uid());
+
+-- 报名：公开可读，只能报自己、退自己
+drop policy if exists "registrations readable by everyone" on public.registrations;
+drop policy if exists "players join as themselves" on public.registrations;
+drop policy if exists "players leave themselves" on public.registrations;
+create policy "registrations readable by everyone" on public.registrations for select using (true);
+create policy "players join as themselves" on public.registrations for insert to authenticated with check (player_id = auth.uid());
+create policy "players leave themselves" on public.registrations for delete to authenticated using (player_id = auth.uid());
+
+create index if not exists games_starts_at_idx on public.games (starts_at) where status = 'open';
+create index if not exists registrations_game_id_idx on public.registrations (game_id);
+create unique index if not exists profiles_username_unique
+  on public.profiles (lower(username))
+  where username is not null;
+
+-- 容量安全的报名：select ... for update 锁住球局行，并发报名不会超员。
+--
+-- 必须用 security definer，不能用 security invoker：
+-- 在 security invoker 下，SELECT ... FOR UPDATE 除了 SELECT 策略还要通过 UPDATE 的 RLS 策略，
+-- 而 games 的 UPDATE 策略只允许主办人（host_id = auth.uid()）。非主办人锁行时这一行会被
+-- RLS 过滤掉，于是 `not found`，误报“球局不存在或已关闭”——这就是“别人能看到球局、点报名却
+-- 提示不存在”的原因。改为 definer 后由函数内部显式校验登录、状态与容量，RLS 不再参与锁行。
+create or replace function public.join_game(p_game_id uuid, p_position text default null)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  g public.games%rowtype;
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception '请先登录再报名';
+  end if;
+  select * into g from public.games where id = p_game_id and status = 'open' for update;
+  if not found then raise exception '球局不存在或已关闭'; end if;
+  if (select count(*) from public.registrations where game_id = p_game_id) >= g.max_players then
+    raise exception '球局已满';
+  end if;
+  if exists (
+    select 1 from public.registrations where game_id = p_game_id and player_id = uid
+  ) then
+    return;
+  end if;
+  insert into public.registrations(game_id, player_id, preferred_position)
+  values (p_game_id, uid, p_position);
+end; $$;
+
+-- 退出报名走 RLS 就够了（只能删自己那条），保持 invoker，但同样收紧执行权限。
+create or replace function public.leave_game(p_game_id uuid)
+returns void language sql security invoker set search_path = public as $$
+  delete from public.registrations where game_id = p_game_id and player_id = auth.uid();
+$$;
+
+-- 函数默认对 PUBLIC 授予 execute。definer 函数必须显式收回，再只授给已登录用户，
+-- 否则匿名请求也能执行它以函数所有者身份写报名表。
+revoke all on function public.join_game(uuid, text) from public, anon;
+revoke all on function public.leave_game(uuid) from public, anon;
+grant execute on function public.join_game(uuid, text) to authenticated;
+grant execute on function public.leave_game(uuid) to authenticated;
+
+-- ===== 202612150001_multi_sport.sql =====
+begin;
+
+alter table public.games
+  add column if not exists sport text not null default 'volleyball',
+  add column if not exists venue text,
+  add column if not exists indoor boolean not null default false,
+  add column if not exists racket_format text,
+  add column if not exists duration_min integer not null default 120,
+  add column if not exists court_ids text[];
+
+alter table public.games
+  drop constraint if exists games_max_players_check,
+  drop constraint if exists games_sport_check,
+  drop constraint if exists games_venue_check,
+  drop constraint if exists games_racket_format_check,
+  add constraint games_max_players_check check (max_players between 2 and 36),
+  add constraint games_sport_check check (sport in ('volleyball', 'football', 'basketball', 'tableTennis', 'tennis', 'badminton')),
+  add constraint games_venue_check check (sport = 'volleyball' or nullif(btrim(venue), '') is not null),
+  add constraint games_racket_format_check check (racket_format is null or racket_format in ('singles', 'doubles'));
+
+commit;
+
+-- ===== 202612150003_game_chat.sql =====
+begin;
+
+create table if not exists public.game_messages (
+  id uuid primary key default gen_random_uuid(),
+  game_id uuid not null references public.games(id) on delete cascade,
+  sender_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 500 and body ~ '[^[:space:]]'),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists game_messages_game_created_idx
+  on public.game_messages (game_id, created_at desc, id desc);
+
+alter table public.game_messages enable row level security;
+
+revoke all on public.game_messages from public, anon, authenticated;
+grant select on public.game_messages to authenticated;
+grant insert (game_id, body) on public.game_messages to authenticated;
+
+drop policy if exists "game members read messages" on public.game_messages;
+create policy "game members read messages"
+  on public.game_messages for select to authenticated
+  using (
+    exists (
+      select 1 from public.registrations as registration
+      where registration.game_id = game_messages.game_id
+        and registration.player_id = (select auth.uid())
+    )
+  );
+
+drop policy if exists "game members send messages" on public.game_messages;
+create policy "game members send messages"
+  on public.game_messages for insert to authenticated
+  with check (
+    sender_id = (select auth.uid()) and exists (
+      select 1 from public.registrations as registration
+      where registration.game_id = game_messages.game_id
+        and registration.player_id = (select auth.uid())
+    )
+  );
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'game_messages'
+     ) then
+    alter publication supabase_realtime add table public.game_messages;
+  end if;
+end;
+$$;
+
+commit;
+
+-- ===== 202612150004_multi_position_signup.sql =====
+begin;
+
+alter table public.registrations
+  add column if not exists preferred_positions text[] not null default '{}';
+
+create or replace function public.join_game(
+  p_game_id uuid,
+  p_position text,
+  p_positions text[]
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  player uuid := auth.uid();
+  game public.games%rowtype;
+  choices text[] := coalesce(p_positions, array[]::text[]);
+begin
+  if player is null then
+    raise exception '请先登录再报名' using errcode = '42501';
+  end if;
+
+  select * into game
+  from public.games
+  where id = p_game_id and status = 'open'
+  for update;
+
+  if not found then
+    raise exception '球局不存在或已关闭';
+  end if;
+
+  if exists (
+    select 1 from public.registrations where game_id = p_game_id and player_id = player
+  ) then
+    return;
+  end if;
+
+  if game.sport = 'volleyball' then
+    if cardinality(choices) > 5
+       or not (choices <@ array['receiver', 'outside', 'middle', 'setter', 'libero']::text[])
+       or cardinality(choices) <> (select count(distinct choice) from unnest(choices) as item(choice)) then
+      raise exception '请选择不同的有效排球位置';
+    end if;
+    if game.host_id <> player and cardinality(choices) < 2 then
+      raise exception '请至少选择两个排球位置';
+    end if;
+  else
+    choices := array[]::text[];
+  end if;
+
+  if (select count(*) from public.registrations where game_id = p_game_id) >= game.max_players then
+    raise exception '球局已满';
+  end if;
+
+  insert into public.profiles(id, nickname)
+  values (player, coalesce(nullif(btrim(auth.jwt() -> 'user_metadata' ->> 'nickname'), ''), '球友'))
+  on conflict (id) do nothing;
+
+  insert into public.registrations(game_id, player_id, preferred_position, preferred_positions)
+  values (p_game_id, player, choices[1], choices)
+  on conflict (game_id, player_id) do nothing;
+end;
+$$;
+
+-- 保留旧签名供发起人自动加入，以及旧版本的非排球报名使用。
+create or replace function public.join_game(p_game_id uuid, p_position text default null)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$
+  select public.join_game(p_game_id, p_position, null::text[]);
+$$;
+
+alter function public.join_game(uuid, text, text[]) owner to postgres;
+revoke execute on function public.join_game(uuid, text, text[]) from public, anon;
+grant execute on function public.join_game(uuid, text, text[]) to authenticated;
+revoke execute on function public.join_game(uuid, text) from public, anon;
+grant execute on function public.join_game(uuid, text) to authenticated;
+
+notify pgrst, 'reload schema';
+commit;
+
+-- ===== 202612150005_court_type.sql =====
+begin;
+
+alter table public.games
+  add column if not exists court_type text;
+
+alter table public.games
+  drop constraint if exists games_max_players_check,
+  drop constraint if exists games_court_type_check,
+  add constraint games_max_players_check check (max_players between 2 and 96),
+  add constraint games_court_type_check check (court_type is null or court_type in ('half', 'full'));
+
+commit;
+
+-- ===== 202612150006_game_host_controls.sql =====
+begin;
+
+create table if not exists public.game_removed_members (
+  game_id uuid not null references public.games(id) on delete cascade,
+  player_id uuid not null references public.profiles(id) on delete cascade,
+  primary key (game_id, player_id)
+);
+
+alter table public.game_removed_members enable row level security;
+revoke all on public.game_removed_members from public, anon, authenticated;
+
+create or replace function public.prevent_removed_game_member_join()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  game_status text;
+begin
+  -- 与房主操作统一先锁同一条球局记录，防止移除与重新报名同时发生。
+  select status into game_status from public.games where id = new.game_id for update;
+  if game_status is distinct from 'open' then
+    raise exception '球局不存在或已关闭';
+  end if;
+  if exists (
+    select 1 from public.game_removed_members
+    where game_id = new.game_id and player_id = new.player_id
+  ) then
+    raise exception '你已被移出本场球局';
+  end if;
+  return new;
+end;
+$$;
+
+alter function public.prevent_removed_game_member_join() owner to postgres;
+revoke all on function public.prevent_removed_game_member_join() from public, anon, authenticated;
+
+drop trigger if exists prevent_removed_game_member_join on public.registrations;
+create trigger prevent_removed_game_member_join
+  before insert on public.registrations
+  for each row execute function public.prevent_removed_game_member_join();
+
+create or replace function public.manage_game(
+  p_game_id uuid,
+  p_action text,
+  p_player_id uuid default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  caller_id uuid := auth.uid();
+  game public.games%rowtype;
+begin
+  if caller_id is null then
+    raise exception '请先登录' using errcode = '42501';
+  end if;
+
+  select * into game from public.games
+  where id = p_game_id
+  for update;
+
+  if not found then
+    raise exception '球局不存在';
+  end if;
+  if game.host_id is distinct from caller_id then
+    raise exception '只有当前房主可以管理球局' using errcode = '42501';
+  end if;
+  if game.status not in ('open', 'full') then
+    raise exception '球局已关闭';
+  end if;
+
+  case p_action
+    when 'disband' then
+      update public.games set status = 'cancelled' where id = p_game_id;
+    when 'kick' then
+      if p_player_id is null or p_player_id = caller_id then
+        raise exception '请选择其他已报名球友';
+      end if;
+      delete from public.registrations where game_id = p_game_id and player_id = p_player_id;
+      if not found then
+        raise exception '该球友已不在报名名单中';
+      end if;
+      insert into public.game_removed_members (game_id, player_id)
+      values (p_game_id, p_player_id)
+      on conflict do nothing;
+      if game.status = 'full'
+         and (select count(*) from public.registrations where game_id = p_game_id) < game.max_players then
+        update public.games set status = 'open' where id = p_game_id;
+      end if;
+    when 'transfer' then
+      if p_player_id is null or p_player_id = caller_id then
+        raise exception '请选择其他已报名球友';
+      end if;
+      perform 1 from public.registrations
+      where game_id = p_game_id and player_id = p_player_id
+      for key share;
+      if not found then
+        raise exception '该球友已不在报名名单中';
+      end if;
+      update public.games set host_id = p_player_id where id = p_game_id;
+    else
+      raise exception '未知的球局操作';
+  end case;
+end;
+$$;
+
+alter function public.manage_game(uuid, text, uuid) owner to postgres;
+revoke all on function public.manage_game(uuid, text, uuid) from public, anon, authenticated;
+grant execute on function public.manage_game(uuid, text, uuid) to authenticated;
+
+-- 让房主和报名球友的 Realtime 订阅能收到取消状态；前端列表会过滤已取消球局。
+drop policy if exists "game members see cancelled status" on public.games;
+create policy "game members see cancelled status"
+  on public.games for select to authenticated
+  using (
+    status = 'cancelled' and (
+      host_id = (select auth.uid()) or exists (
+        select 1 from public.registrations as registration
+        where registration.game_id = games.id and registration.player_id = (select auth.uid())
+      )
+    )
+  );
+
+-- 已解散球局的聊天封存，已移除成员也失去读取和发言权限。
+drop policy if exists "game members read messages" on public.game_messages;
+create policy "game members read messages"
+  on public.game_messages for select to authenticated
+  using (
+    exists (
+      select 1 from public.registrations as registration
+      join public.games as game on game.id = registration.game_id
+      where registration.game_id = game_messages.game_id
+        and registration.player_id = (select auth.uid())
+        and game.status <> 'cancelled'
+    )
+  );
+
+drop policy if exists "game members send messages" on public.game_messages;
+create policy "game members send messages"
+  on public.game_messages for insert to authenticated
+  with check (
+    sender_id = (select auth.uid()) and exists (
+      select 1 from public.registrations as registration
+      join public.games as game on game.id = registration.game_id
+      where registration.game_id = game_messages.game_id
+        and registration.player_id = (select auth.uid())
+        and game.status <> 'cancelled'
+    )
+  );
+
+notify pgrst, 'reload schema';
+commit;
+
+-- ===== 202612150007_username_login.sql =====
+begin;
+
+-- 账户名登录使用固定域名下的内部邮箱作为 Supabase Auth 身份；
+-- profiles.username 保存展示/查询用的规范化账户名，并由唯一索引防止重复。
+alter table public.profiles
+  add column if not exists username text;
+
+create unique index if not exists profiles_username_unique
+  on public.profiles (lower(username))
+  where username is not null;
+
+create or replace function public.handle_new_user_profile()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, nickname, username)
+  values (
+    new.id,
+    coalesce(
+      nullif(btrim(new.raw_user_meta_data ->> 'nickname'), ''),
+      nullif(btrim(new.raw_user_meta_data ->> 'username'), ''),
+      '球友'
+    ),
+    nullif(lower(btrim(new.raw_user_meta_data ->> 'username')), '')
+  )
+  on conflict (id) do update
+    set username = coalesce(public.profiles.username, excluded.username);
+  return new;
+end;
+$$;
+
+alter function public.handle_new_user_profile() owner to postgres;
+revoke all on function public.handle_new_user_profile() from public, anon, authenticated;
+
+drop trigger if exists on_auth_user_created_profile on auth.users;
+create trigger on_auth_user_created_profile
+  after insert on auth.users
+  for each row execute function public.handle_new_user_profile();
+
+notify pgrst, 'reload schema';
+commit;
+
+-- ===== 前端 Data API 权限 =====
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles to anon, authenticated;
+grant insert, update on public.profiles to authenticated;
+grant select on public.games to anon, authenticated;
+grant insert, update, delete on public.games to authenticated;
+grant select on public.registrations to anon, authenticated;
+grant insert, delete on public.registrations to authenticated;
+notify pgrst, 'reload schema';
