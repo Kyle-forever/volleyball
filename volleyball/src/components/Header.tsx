@@ -14,7 +14,7 @@ export function Header({ user, mode, onAuth, onSignOut }: HeaderProps) {
         <div className="brand">
           野球<span>局</span>
         </div>
-        <div className="location">⌖ 校园 · 室外排球场</div>
+        <div className="location">⌖ 北京邮电大学 · 沙河校区</div>
       </div>
       <div className="topright">
         <span className="links">约球 · 球友 · 我的</span>

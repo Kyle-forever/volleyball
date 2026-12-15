@@ -22,7 +22,7 @@ import {
 } from './data/games';
 import { parseIntent } from './data/intent';
 import { fetchForecast, type CurrentWeather } from './data/weather';
-import { createDefaultDraft } from './domain/draft';
+import { createDefaultDraft, sportDefaults, validateDraft } from './domain/draft';
 import { diffPlans } from './domain/diff';
 import { mergeIntent, type IntentResult } from './domain/intent';
 import { buildPlan, mergePlayers } from './domain/plan';
@@ -96,7 +96,10 @@ export default function App() {
     void loadWeather();
   }, [loadWeather]);
 
-  const activeGame = useMemo(() => games.find((game) => game.id === activeGameId) ?? null, [games, activeGameId]);
+  const activeGame = useMemo(
+    () => games.find((game) => game.id === activeGameId) ?? null,
+    [games, activeGameId],
+  );
 
   const registeredPlayers = useMemo<PlayerInput[]>(() => {
     if (!activeGame) return [];
@@ -114,38 +117,71 @@ export default function App() {
   const changes = useMemo(() => diffPlans(baseline, plan), [baseline, plan]);
 
   const assessment = useMemo(
-    () => assessWeather(series ? sliceWindow(series, draft.startsAt, draft.durationMin) : null),
-    [series, draft.startsAt, draft.durationMin],
+    () => assessWeather(series ? sliceWindow(series, draft.startsAt, draft.durationMin) : null, draft.sport),
+    [series, draft.startsAt, draft.durationMin, draft.sport],
   );
 
   const alternatives = useMemo(
-    () => (series ? findAlternativeWindows(series, draft.startsAt, draft.durationMin) : []),
-    [series, draft.startsAt, draft.durationMin],
+    () => (series ? findAlternativeWindows(series, draft.startsAt, draft.durationMin, 2, draft.sport) : []),
+    [series, draft.startsAt, draft.durationMin, draft.sport],
   );
 
-  const handleDraftChange = useCallback((patch: Partial<Draft>) => {
-    setDraft((previous) => ({ ...previous, ...patch }));
-  }, []);
+  const handleDraftChange = useCallback(
+    (patch: Partial<Draft>) => {
+      const sport = patch.sport;
+      if (sport && sport !== (draft.sport ?? 'volleyball')) {
+        setActiveGameId(null);
+        setBaseline(null);
+        setIntent(null);
+        setDraft((previous) => ({
+          ...previous,
+          ...sportDefaults(sport),
+          ...patch,
+        }));
+        return;
+      }
+      setDraft((previous) => ({ ...previous, ...patch }));
+    },
+    [draft.sport],
+  );
 
   const handleParse = useCallback(
     async (text: string) => {
       setParsing(true);
       try {
-        const result = await parseIntent(text);
+        const result = await parseIntent(text, new Date(), draft.sport);
         setIntent(result);
-        setDraft((previous) => mergeIntent(previous, result.patch));
+        const sport = result.patch.sport ?? draft.sport ?? 'volleyball';
+        if (sport !== (draft.sport ?? 'volleyball')) {
+          setActiveGameId(null);
+          setBaseline(null);
+        }
+        setDraft((previous) => {
+          const base =
+            sport === (previous.sport ?? 'volleyball') ? previous : { ...previous, ...sportDefaults(sport) };
+          return mergeIntent(base, {
+            ...result.patch,
+            sport,
+            racketFormat: result.patch.racketFormat ?? base.racketFormat,
+          });
+        });
         if (result.source === 'local') notify('已用本地解析生成草稿，可逐项修改');
       } finally {
         setParsing(false);
       }
     },
-    [notify],
+    [notify, draft.sport],
   );
 
   const handlePublish = useCallback(async () => {
     if (!user) {
       setAuthOpen(true);
       notify('登录后即可发布球局');
+      return;
+    }
+    const [issue] = validateDraft(draft);
+    if (issue) {
+      notify(issue.message);
       return;
     }
     setPublishing(true);
@@ -173,7 +209,22 @@ export default function App() {
       try {
         await joinGame(game.id, user);
         notify('报名成功');
+        const sport = game.sport ?? 'volleyball';
+        setDraft((previous) => ({
+          ...previous,
+          ...sportDefaults(sport),
+          title: game.title,
+          startsAt: game.startsAt,
+          durationMin: game.durationMin ?? 120,
+          courtIds: game.courtIds?.length ? game.courtIds : [game.court],
+          targetPlayers: game.maxPlayers,
+          venue: game.venue ?? '',
+          indoor: game.indoor ?? false,
+          racketFormat: game.racketFormat,
+        }));
         setActiveGameId(game.id);
+        setBaseline(null);
+        setIntent(null);
         await loadGames();
       } catch (cause) {
         notify(cause instanceof Error ? cause.message : '报名失败');
@@ -203,7 +254,12 @@ export default function App() {
 
   return (
     <main className="shell">
-      <Header user={user} mode={mode} onAuth={() => setAuthOpen(true)} onSignOut={() => void handleSignOut()} />
+      <Header
+        user={user}
+        mode={mode}
+        onAuth={() => setAuthOpen(true)}
+        onSignOut={() => void handleSignOut()}
+      />
 
       <section className="hero">
         <div className="headline">
@@ -216,15 +272,19 @@ export default function App() {
           <p>一句话说清想怎么打，AI 结合风况、人数和位置偏好，给出可改可执行的组局方案。</p>
           <div className="courtmark" />
         </div>
-        <WeatherCard
-          current={current}
-          assessment={assessment}
-          loading={weatherLoading}
-          error={weatherError}
-          alternatives={alternatives}
-          onRefresh={() => void loadWeather()}
-          onPickTime={(iso) => handleDraftChange({ startsAt: iso })}
-        />
+        {draft.indoor ? (
+          <div className="tile">已选室内场地，无需参考室外天气。</div>
+        ) : (
+          <WeatherCard
+            current={current}
+            assessment={assessment}
+            loading={weatherLoading}
+            error={weatherError}
+            alternatives={alternatives}
+            onRefresh={() => void loadWeather()}
+            onPickTime={(iso) => handleDraftChange({ startsAt: iso })}
+          />
+        )}
       </section>
 
       <GameList games={games} joiningId={joiningId} onJoin={(game) => void handleJoin(game)} />
@@ -276,7 +336,8 @@ export default function App() {
           tabIndex={0}
           onClick={() => document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' })}
           onKeyDown={(event) =>
-            event.key === 'Enter' && document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' })
+            event.key === 'Enter' &&
+            document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' })
           }
         >
           <div>

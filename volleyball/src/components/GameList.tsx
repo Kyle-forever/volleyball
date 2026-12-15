@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Game } from '../data/games';
 import { formatDayTime } from '../domain/draft';
+import { SPORTS, type SportId } from '../domain/sports';
 import { COURT_LABELS } from '../domain/types';
 
 interface GameListProps {
@@ -13,12 +14,16 @@ type Filter = 'all' | 'open';
 
 export function GameList({ games, joiningId, onJoin }: GameListProps) {
   const [filter, setFilter] = useState<Filter>('all');
+  const [sport, setSport] = useState<SportId | 'all'>('all');
   const [now, setNow] = useState(() => new Date());
 
   const visible = useMemo(() => {
-    const list = filter === 'all' ? games : games.filter((game) => game.registrations.length < game.maxPlayers);
-    return [...list].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  }, [games, filter]);
+    const list =
+      filter === 'all' ? games : games.filter((game) => game.registrations.length < game.maxPlayers);
+    return list
+      .filter((game) => sport === 'all' || (game.sport ?? 'volleyball') === sport)
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  }, [games, filter, sport]);
 
   return (
     <section>
@@ -35,14 +40,33 @@ export function GameList({ games, joiningId, onJoin }: GameListProps) {
       </div>
 
       <div className="filters" role="tablist" aria-label="球局筛选">
-        <button type="button" className={`chip ${filter === 'all' ? 'active' : ''}`} onClick={() => setFilter('all')}>
+        <button
+          type="button"
+          className={`chip ${filter === 'all' ? 'active' : ''}`}
+          onClick={() => setFilter('all')}
+        >
           全部
         </button>
-        <button type="button" className={`chip ${filter === 'open' ? 'active' : ''}`} onClick={() => setFilter('open')}>
+        <button
+          type="button"
+          className={`chip ${filter === 'open' ? 'active' : ''}`}
+          onClick={() => setFilter('open')}
+        >
           还有空位
         </button>
       </div>
 
+      <label className="field">
+        按运动筛选
+        <select value={sport} onChange={(event) => setSport(event.target.value as SportId | 'all')}>
+          <option value="all">全部运动</option>
+          {Object.entries(SPORTS).map(([id, item]) => (
+            <option key={id} value={id}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="games">
         {visible.length === 0 ? (
           <div className="empty">暂时还没有球局，往下滑发起第一场。</div>
@@ -57,10 +81,13 @@ export function GameList({ games, joiningId, onJoin }: GameListProps) {
                   <span className="badge">{full ? '已满员' : '约球中'}</span>
                 </div>
                 <h3>{game.title}</h3>
-                <div className="place">⌖ {COURT_LABELS[game.court]} · 校园内</div>
+                <div className="place">⌖ {game.venue || COURT_LABELS[game.court]}</div>
                 <div className="game-details">
-                  <span>◉ 室外</span>
-                  <span>♧ 野球局</span>
+                  <span>{game.indoor ? '室内' : '室外'}</span>
+                  <span>
+                    {SPORTS[game.sport ?? 'volleyball'].label}
+                    {game.racketFormat ? (game.racketFormat === 'doubles' ? ' · 双打' : ' · 单打') : ''}
+                  </span>
                   <span>◷ {game.maxPlayers} 人</span>
                 </div>
                 <div className="roster">

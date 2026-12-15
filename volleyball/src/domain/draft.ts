@@ -1,5 +1,7 @@
 import { COURTS, POSITIONS, type CourtId, type Draft, type PositionPrefs, type SkillLevel } from './types';
 
+import { SPORTS, isRacketSport, minPlayers, type SportId } from './sports';
+
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 36;
 export const MIN_DURATION = 45;
@@ -33,7 +35,11 @@ export function emptyPrefs(): PositionPrefs {
 
 export function createDefaultDraft(now = new Date()): Draft {
   const start = nextSlot(now, 19, 30);
-  const skillMix: Record<SkillLevel, number> = { newbie: 9, casual: 7, advanced: 2 };
+  const skillMix: Record<SkillLevel, number> = {
+    newbie: 9,
+    casual: 7,
+    advanced: 2,
+  };
   return {
     title: '周五晚 · 18 人局',
     startsAt: toLocalInput(start),
@@ -41,7 +47,14 @@ export function createDefaultDraft(now = new Date()): Draft {
     courtIds: ['west', 'middle'],
     targetPlayers: 18,
     skillMix,
-    positionPrefs: { setter: 3, outside: 5, middle: 3, opposite: 2, libero: 2, flexible: 3 },
+    positionPrefs: {
+      setter: 3,
+      outside: 5,
+      middle: 3,
+      opposite: 2,
+      libero: 2,
+      flexible: 3,
+    },
     maxCourts: 3,
   };
 }
@@ -74,11 +87,15 @@ export function normalizeDraft(input: Draft): Draft {
     title: input.title.trim().slice(0, 40) || '临时球局',
     startsAt: input.startsAt,
     durationMin: clamp(input.durationMin, MIN_DURATION, MAX_DURATION),
-    targetPlayers: clamp(input.targetPlayers, MIN_PLAYERS, MAX_PLAYERS),
+    targetPlayers: clamp(
+      input.targetPlayers,
+      minPlayers(input.sport ?? 'volleyball', input.racketFormat),
+      MAX_PLAYERS,
+    ),
     courtIds: uniqueCourts.length > 0 ? uniqueCourts.slice(0, 3) : ['west'],
     skillMix,
     positionPrefs,
-    maxCourts: 3,
+    maxCourts: Math.max(1, uniqueCourts.length),
   };
 }
 
@@ -90,17 +107,48 @@ export function validateDraft(draft: Draft, now = new Date()): DraftIssue[] {
   } else if (start.getTime() < now.getTime() - 5 * 60_000) {
     issues.push({ field: 'startsAt', message: '开始时间已经过去了' });
   }
-  if (draft.targetPlayers < MIN_PLAYERS) issues.push({ field: 'targetPlayers', message: '至少 4 人才能开局' });
-  if (draft.targetPlayers > MAX_PLAYERS) issues.push({ field: 'targetPlayers', message: '超过 36 人建议拆成多场' });
+  const sport = draft.sport ?? 'volleyball';
+  const minimum = minPlayers(sport, draft.racketFormat);
+  if (!Number.isInteger(draft.targetPlayers) || draft.targetPlayers < minimum) {
+    issues.push({
+      field: 'targetPlayers',
+      message: '预计人数至少为 ' + minimum + ' 人',
+    });
+  }
+  if (isRacketSport(sport) && draft.racketFormat === 'doubles' && draft.targetPlayers % 2 !== 0) {
+    issues.push({
+      field: 'targetPlayers',
+      message: '双打请填写偶数人数，以便每组两人',
+    });
+  }
+  if (sport !== 'volleyball' && !draft.venue?.trim()) {
+    issues.push({ field: 'venue', message: '请填写球局地点' });
+  }
+  if (draft.targetPlayers > MAX_PLAYERS)
+    issues.push({ field: 'targetPlayers', message: '超过 36 人建议拆成多场' });
   if (draft.courtIds.length === 0) issues.push({ field: 'courtIds', message: '至少选一块场地' });
   if (draft.durationMin < MIN_DURATION) issues.push({ field: 'durationMin', message: '时长至少 45 分钟' });
   return issues;
 }
 
+export function sportDefaults(sport: SportId): Partial<Draft> {
+  return {
+    sport,
+    racketFormat: 'singles',
+    title: SPORTS[sport].label + '约球',
+    venue: '',
+    indoor: false,
+    targetPlayers: SPORTS[sport].players,
+    courtIds: sport === 'volleyball' ? ['west', 'middle'] : ['west'],
+    positionPrefs: { ...emptyPrefs(), flexible: 1 },
+  };
+}
+
 export function formatDay(iso: string, now = new Date()): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '--';
-  const startOfDay = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const startOfDay = (value: Date) =>
+    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
   const diffDays = Math.round((startOfDay(date) - startOfDay(now)) / 86_400_000);
   if (diffDays === 0) return '今天';
   if (diffDays === 1) return '明天';

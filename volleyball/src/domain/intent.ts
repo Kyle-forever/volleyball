@@ -1,4 +1,5 @@
 import { toLocalInput } from './draft';
+import { SPORTS, detectSport, isRacketSport, minPlayers, type SportId } from './sports';
 import type { CourtId, Draft, PositionPrefs, SkillLevel } from './types';
 
 export interface IntentResult {
@@ -9,7 +10,15 @@ export interface IntentResult {
   source: 'llm' | 'local';
 }
 
-const WEEKDAYS: Record<string, number> = { 日: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
+const WEEKDAYS: Record<string, number> = {
+  日: 0,
+  一: 1,
+  二: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+};
 
 const EVENING = /今晚|今天晚上|晚上|夜里|傍晚/;
 const AFTERNOON = /下午|中午/;
@@ -49,11 +58,19 @@ function matchTime(text: string): { hour: number; minute: number; explicit: bool
   if (half && half[1]) return { hour: Number(half[1]), minute: 30, explicit: true };
   const colon = text.match(/(\d{1,2})\s*[:：]\s*(\d{1,2})/);
   if (colon && colon[1]) {
-    return { hour: Number(colon[1]), minute: Number(colon[2] ?? 0), explicit: true };
+    return {
+      hour: Number(colon[1]),
+      minute: Number(colon[2] ?? 0),
+      explicit: true,
+    };
   }
   const point = text.match(/(\d{1,2})\s*[点时](?:\s*(\d{1,2})\s*分?)?/);
   if (point && point[1]) {
-    return { hour: Number(point[1]), minute: Number(point[2] ?? 0), explicit: true };
+    return {
+      hour: Number(point[1]),
+      minute: Number(point[2] ?? 0),
+      explicit: true,
+    };
   }
   return null;
 }
@@ -72,16 +89,29 @@ function clampInt(value: number, min: number, max: number): number {
  * 本地兜底解析：没有配置 LLM 时也能把常见说法变成结构化草稿。
  * 它不追求覆盖所有表达，而是保证“断网也能演示”，并且结果可被用户逐项修改。
  */
-export function parseIntentLocal(text: string, now = new Date()): IntentResult {
+export function parseIntentLocal(
+  text: string,
+  now = new Date(),
+  currentSport: SportId = 'volleyball',
+): IntentResult {
   const normalized = text.trim();
   const understood: string[] = [];
   const uncertainty: string[] = [];
   const patch: Partial<Draft> = {};
+  const detected = detectSport(normalized);
+  const sport = detected ?? currentSport;
+  if (detected) {
+    patch.sport = sport;
+    understood.push('项目：' + SPORTS[sport].label);
+  }
+  if (isRacketSport(sport) && /单打|双打/.test(normalized)) {
+    patch.racketFormat = /双打/.test(normalized) ? 'doubles' : 'singles';
+  }
   let matched = 0;
 
   const people = normalized.match(/(\d{1,2})\s*(?:个|名)?\s*人/);
   if (people && people[1]) {
-    const value = clampInt(Number(people[1]), 4, 36);
+    const value = clampInt(Number(people[1]), minPlayers(sport, patch.racketFormat), 36);
     patch.targetPlayers = value;
     understood.push(`人数：约 ${value} 人`);
     matched += 1;
@@ -108,7 +138,10 @@ export function parseIntentLocal(text: string, now = new Date()): IntentResult {
   if (dateMatch.date || timeMatch) {
     const date = dateMatch.date ?? new Date(now);
     const reconstructed = timeMatch
-      ? { hour: shiftHour(timeMatch.hour, normalized), minute: timeMatch.minute }
+      ? {
+          hour: shiftHour(timeMatch.hour, normalized),
+          minute: timeMatch.minute,
+        }
       : { hour: 19, minute: 30 };
     date.setHours(reconstructed.hour, reconstructed.minute, 0, 0);
     patch.startsAt = toLocalInput(date);
@@ -126,14 +159,15 @@ export function parseIntentLocal(text: string, now = new Date()): IntentResult {
   const wantsNewbie = /新手|零基础|初学|菜鸟|不太会/.test(normalized);
   const wantsAdvanced = /高手|老手|熟手|大神|水平高/.test(normalized);
   if (wantsNewbie || wantsAdvanced) {
-    const target = patch.targetPlayers ?? 18;
+    const target = patch.targetPlayers ?? SPORTS[sport].players;
     const advancedRatio = wantsAdvanced ? 0.45 : 0.12;
     const advanced = Math.round(target * advancedRatio);
     const newbie = Math.round(target * (wantsNewbie ? 0.6 : 0.2));
-    patch.skillMix = { newbie, casual: Math.max(0, target - advanced - newbie), advanced } as Record<
-      SkillLevel,
-      number
-    >;
+    patch.skillMix = {
+      newbie,
+      casual: Math.max(0, target - advanced - newbie),
+      advanced,
+    } as Record<SkillLevel, number>;
     understood.push(`水平：${wantsNewbie ? '新手居多' : '熟手居多'}`);
     matched += 1;
   }
@@ -145,7 +179,7 @@ export function parseIntentLocal(text: string, now = new Date()): IntentResult {
   ];
   const picked: CourtId[] = [];
   for (const [pattern, id] of courtNames) if (pattern.test(normalized)) picked.push(id);
-  if (picked.length > 0) {
+  if (sport === 'volleyball' && picked.length > 0) {
     patch.courtIds = picked;
     understood.push(`场地：${picked.length} 块指定场地`);
   }

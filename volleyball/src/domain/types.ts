@@ -61,6 +61,10 @@ export type PositionPrefs = Record<PositionId, number>;
  * 既避免时区歧义，又能直接和 Open-Meteo 的本地小时序列比较。
  */
 export interface Draft {
+  sport?: import('./sports').SportId;
+  racketFormat?: import('./sports').RacketFormat;
+  venue?: string;
+  indoor?: boolean;
   title: string;
   startsAt: string;
   durationMin: number;

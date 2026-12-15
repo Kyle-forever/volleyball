@@ -1,6 +1,11 @@
 import { describeWeatherCode, windDirectionLabel, type CurrentWeather } from '../data/weather';
 import { formatDayTime } from '../domain/draft';
-import { formatWindowTime, verdictLabel, type AlternativeWindow, type WeatherAssessment } from '../domain/weather';
+import {
+  formatWindowTime,
+  verdictLabel,
+  type AlternativeWindow,
+  type WeatherAssessment,
+} from '../domain/weather';
 
 interface WeatherCardProps {
   current: CurrentWeather | null;
@@ -38,7 +43,7 @@ export function WeatherCard({
   return (
     <aside className="weather" aria-label="球局时段天气与风况">
       <div className="weather-head">
-        <span>球局时段 · 室外排球场</span>
+        <span>球局时段 · 室外天气</span>
         <span>
           {loading ? '预报加载中…' : error ? '天气暂不可用' : '实时预报'}
           {!loading && !error && current?.updatedAt ? ` · ${current.updatedAt.slice(11, 16)} 更新` : ''}
@@ -67,7 +72,8 @@ export function WeatherCard({
           降雨 <b>{window ? Math.round(window.maxPrecip) : '--'}%</b>
         </span>
         <span>
-          时段 <b>{window ? `${formatWindowTime(window.startISO)}–${formatWindowTime(window.endISO)}` : '--'}</b>
+          时段{' '}
+          <b>{window ? `${formatWindowTime(window.startISO)}–${formatWindowTime(window.endISO)}` : '--'}</b>
         </span>
       </div>
 
@@ -77,7 +83,8 @@ export function WeatherCard({
         ))}
         {current ? (
           <li>
-            · 体感 {Math.round(current.apparent)}°，{windDirectionLabel(current.direction)}
+            · 体感 {Math.round(current.apparent)}°，
+            {windDirectionLabel(current.direction)}
           </li>
         ) : null}
       </ul>
@@ -87,7 +94,11 @@ export function WeatherCard({
           <>
             更稳的时段：
             {alternatives.map((option) => (
-              <button key={option.window.startISO} type="button" onClick={() => onPickTime(option.window.startISO)}>
+              <button
+                key={option.window.startISO}
+                type="button"
+                onClick={() => onPickTime(option.window.startISO)}
+              >
                 {formatDayTime(option.window.startISO)}（{verdictLabel(option.assessment.verdict)}）
               </button>
             ))}

@@ -1,6 +1,7 @@
 import type { PlanChange } from '../domain/diff';
 import { describeTeamRoles, rotationTimeLabel } from '../domain/plan';
-import { COURT_LABELS, POSITION_LABELS, type Draft, type Plan } from '../domain/types';
+import { SPORTS, isRacketSport, sportCourtLabel } from '../domain/sports';
+import { POSITION_LABELS, type Draft, type Plan } from '../domain/types';
 import { type WeatherAssessment, verdictLabel } from '../domain/weather';
 
 interface PlanViewProps {
@@ -30,6 +31,7 @@ export function PlanView({
   onAcceptChanges,
   onPublish,
 }: PlanViewProps) {
+  const sport = draft.sport ?? 'volleyball';
   const players = plan.teams.reduce((acc, team) => acc + team.players.length, 0);
   const filledPrefs = Math.min(
     players,
@@ -44,7 +46,9 @@ export function PlanView({
       <div className="plan-head">
         <div>
           <h3 className="plan-title">
-            AI 组局方案 · {plan.format.teams} 队 × {plan.format.teamSize} 人
+            AI 组局方案 · {SPORTS[sport].label}
+            {isRacketSport(sport) ? (draft.racketFormat === 'doubles' ? '双打' : '单打') : ''}
+            方案 · {plan.format.teams} 队 × {plan.format.teamSize} 人
           </h3>
           <p className="plan-sub">
             {plan.format.courts} 块场地 · 轮换 {plan.rotation.length} 局 · 建议可逐项修改，确认后才发布
@@ -60,15 +64,19 @@ export function PlanView({
         <span className="factor">
           场地 <strong>{plan.format.courts} 块</strong>
         </span>
-        <span className={`factor ${toneOf(assessment.verdict)}`}>
-          风况 <strong>{verdictLabel(assessment.verdict)}</strong>
-        </span>
-        <span className="factor">
-          位置偏好{' '}
-          <strong>
-            {filledPrefs}/{players} 人
-          </strong>
-        </span>
+        {!draft.indoor && (
+          <span className={`factor ${toneOf(assessment.verdict)}`}>
+            风况 <strong>{verdictLabel(assessment.verdict)}</strong>
+          </span>
+        )}
+        {sport === 'volleyball' && (
+          <span className="factor">
+            位置偏好{' '}
+            <strong>
+              {filledPrefs}/{players} 人
+            </strong>
+          </span>
+        )}
       </div>
 
       {changes.length > 0 && (
@@ -102,7 +110,7 @@ export function PlanView({
                 {team.players.length} 人 · 平均 {team.averageSkill}
               </span>
             </div>
-            <div className="team-roles">{describeTeamRoles(team)}</div>
+            {sport === 'volleyball' && <div className="team-roles">{describeTeamRoles(team)}</div>}
             <div className="team-players">
               {team.players.map((player) => {
                 const primary = player.positions[0] ?? 'flexible';
@@ -140,7 +148,7 @@ export function PlanView({
                 <td>
                   {round.matches.map((match) => (
                     <span className="match" key={`${match.home}-${match.away}`}>
-                      <em>{COURT_LABELS[match.courtId]}</em> {match.home} vs {match.away}
+                      <em>{sportCourtLabel(sport, match.courtId)}</em> {match.home} vs {match.away}
                     </span>
                   ))}
                 </td>

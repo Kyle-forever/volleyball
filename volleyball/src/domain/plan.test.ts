@@ -66,6 +66,28 @@ describe('组局方案求解', () => {
     }
   });
 
+  it.each([
+    ['football', 10, 'singles', 5],
+    ['basketball', 10, 'singles', 5],
+    ['tableTennis', 2, 'singles', 1],
+    ['tennis', 4, 'doubles', 2],
+    ['badminton', 8, 'doubles', 2],
+  ] as const)('按 %s 的人数与打法分队，并遵守单场地容量', (sport, targetPlayers, racketFormat, size) => {
+    const draft = makeDraft({ sport, targetPlayers, racketFormat, courtIds: ['west'] });
+    const plan = buildPlan({ draft, players: synthesizePlayers(draft) });
+    expect(plan.teams.every((team) => team.players.length === size)).toBe(true);
+    expect(
+      plan.rotation.every((round) => round.matches.length === 1 && round.matches[0]?.courtId === 'west'),
+    ).toBe(true);
+    expect(
+      new Set(plan.rotation.flatMap((round) => round.matches.flatMap((match) => [match.home, match.away])))
+        .size,
+    ).toBe(plan.teams.length);
+    expect(
+      new Date(plan.rotation.at(-1)!.endISO).getTime() - new Date(draft.startsAt).getTime(),
+    ).toBeLessThanOrEqual(draft.durationMin * 60_000);
+  });
+
   it('真实报名优先于预估球员，人数不足时补齐', () => {
     const draft = makeDraft({ targetPlayers: 12 });
     const registered = makePlayers(5, 1);

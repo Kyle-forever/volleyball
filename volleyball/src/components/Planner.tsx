@@ -1,7 +1,23 @@
 import { useState } from 'react';
 import type { PlanChange } from '../domain/diff';
 import type { IntentResult } from '../domain/intent';
-import { COURTS, POSITIONS, SKILL_LABELS, type CourtId, type Draft, type Plan, type SkillLevel } from '../domain/types';
+import {
+  SPORTS,
+  isRacketSport,
+  minPlayers,
+  sportCourtLabel,
+  type SportId,
+  type RacketFormat,
+} from '../domain/sports';
+import {
+  COURTS,
+  POSITIONS,
+  SKILL_LABELS,
+  type CourtId,
+  type Draft,
+  type Plan,
+  type SkillLevel,
+} from '../domain/types';
 import type { WeatherAssessment } from '../domain/weather';
 import { PlanView } from './PlanView';
 
@@ -22,13 +38,16 @@ interface PlannerProps {
 
 const EXAMPLES = [
   '周五晚上想约 18 个人打球，新手多一点，最好能同时开两场',
-  '明天 8 点，10 个人，随便打打',
-  '周六下午 3 点，24 人，想开三块场地',
+  '明晚 8 点，10 人打篮球',
+  '周六下午 3 点，4 人打羽毛球双打',
 ];
 
 export function Planner(props: PlannerProps) {
-  const { draft, onChange, intent, parsing, onParse, plan, assessment, changes, published, publishing } = props;
-  const [text, setText] = useState(EXAMPLES[0] ?? '');
+  const { draft, onChange, intent, parsing, onParse, plan, assessment, changes, published, publishing } =
+    props;
+  const [text, setText] = useState('');
+  const sport = draft.sport ?? 'volleyball';
+  const minimum = minPlayers(sport, draft.racketFormat);
 
   function toggleCourt(id: CourtId) {
     const has = draft.courtIds.includes(id);
@@ -43,10 +62,15 @@ export function Planner(props: PlannerProps) {
         <textarea
           value={text}
           aria-label="用一句话描述你的约球需求"
-          placeholder="例如：周五晚上想约 18 个人打球，新手多一点，最好能同时开两场"
+          placeholder="例如：周五晚七点，约 4 人打羽毛球双打"
           onChange={(event) => setText(event.target.value)}
         />
-        <button type="button" className="btn primary" disabled={parsing} onClick={() => onParse(text)}>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={parsing || !text.trim()}
+          onClick={() => onParse(text)}
+        >
           {parsing ? '解析中…' : 'AI 解析需求'}
         </button>
       </div>
@@ -80,16 +104,83 @@ export function Planner(props: PlannerProps) {
             ))}
             {intent.understood.length === 0 && <span className="fact">没有识别出明确需求，请手动填写</span>}
           </div>
-          {intent.uncertainty.length > 0 && <p className="uncertain">需要你确认：{intent.uncertainty.join('；')}</p>}
+          {intent.uncertainty.length > 0 && (
+            <p className="uncertain">需要你确认：{intent.uncertainty.join('；')}</p>
+          )}
         </div>
       )}
 
       <div className="controls">
         <label className="field">
+          运动项目
+          <select
+            value={sport}
+            disabled={parsing || publishing}
+            onChange={(event) => onChange({ sport: event.target.value as SportId })}
+          >
+            {Object.entries(SPORTS).map(([id, item]) => (
+              <option key={id} value={id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {isRacketSport(sport) && (
+          <label className="field">
+            打法
+            <select
+              value={draft.racketFormat ?? 'singles'}
+              onChange={(event) => {
+                const racketFormat = event.target.value as RacketFormat;
+                const size = racketFormat === 'doubles' ? 2 : 1;
+                onChange({
+                  racketFormat,
+                  targetPlayers: Math.max(size * 2, Math.ceil(draft.targetPlayers / size) * size),
+                });
+              }}
+            >
+              <option value="singles">单打</option>
+              <option value="doubles">双打</option>
+            </select>
+          </label>
+        )}
+        <label className="field">
+          球局名称
+          <input
+            value={draft.title}
+            maxLength={40}
+            onChange={(event) => onChange({ title: event.target.value })}
+          />
+        </label>
+        {sport !== 'volleyball' && (
+          <>
+            <label className="field">
+              球局地点
+              <input
+                value={draft.venue ?? ''}
+                maxLength={80}
+                placeholder="填写球馆或球场名称"
+                onChange={(event) => onChange({ venue: event.target.value })}
+              />
+            </label>
+            <label className="field">
+              场地环境
+              <select
+                value={draft.indoor ? 'indoor' : 'outdoor'}
+                onChange={(event) => onChange({ indoor: event.target.value === 'indoor' })}
+              >
+                <option value="outdoor">室外</option>
+                <option value="indoor">室内</option>
+              </select>
+            </label>
+          </>
+        )}
+        <label className="field">
           预计到场人数
           <input
             type="number"
-            min={4}
+            min={minimum}
+            step={draft.racketFormat === 'doubles' ? 2 : 1}
             max={36}
             value={draft.targetPlayers}
             onChange={(event) => onChange({ targetPlayers: Number(event.target.value) })}
@@ -105,7 +196,10 @@ export function Planner(props: PlannerProps) {
         </label>
         <label className="field">
           时长
-          <select value={draft.durationMin} onChange={(event) => onChange({ durationMin: Number(event.target.value) })}>
+          <select
+            value={draft.durationMin}
+            onChange={(event) => onChange({ durationMin: Number(event.target.value) })}
+          >
             <option value={60}>1 小时</option>
             <option value={90}>1.5 小时</option>
             <option value={120}>2 小时</option>
@@ -124,7 +218,7 @@ export function Planner(props: PlannerProps) {
                 aria-pressed={draft.courtIds.includes(court.id)}
                 onClick={() => toggleCourt(court.id)}
               >
-                {court.label}
+                {sportCourtLabel(sport, court.id)}
               </button>
             ))}
           </div>
@@ -133,7 +227,7 @@ export function Planner(props: PlannerProps) {
 
       <details style={{ marginTop: 14 }}>
         <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--muted)' }}>
-          水平结构与位置偏好（可选，影响分队均衡）
+          {sport === 'volleyball' ? '水平结构与位置偏好（可选）' : '水平结构（可选）'}
         </summary>
         <div className="field-row" style={{ marginTop: 12 }}>
           {(Object.keys(SKILL_LABELS) as SkillLevel[]).map((level) => (
@@ -144,29 +238,40 @@ export function Planner(props: PlannerProps) {
                 min={0}
                 max={36}
                 value={draft.skillMix[level]}
-                onChange={(event) => onChange({ skillMix: { ...draft.skillMix, [level]: Number(event.target.value) } })}
+                onChange={(event) =>
+                  onChange({
+                    skillMix: {
+                      ...draft.skillMix,
+                      [level]: Number(event.target.value),
+                    },
+                  })
+                }
               />
             </label>
           ))}
         </div>
         <div className="prefs">
-          {POSITIONS.map((position) => (
-            <div className="pref" key={position.id}>
-              <label htmlFor={`pref-${position.id}`}>{position.label}</label>
-              <input
-                id={`pref-${position.id}`}
-                type="number"
-                min={0}
-                max={36}
-                value={draft.positionPrefs[position.id]}
-                onChange={(event) =>
-                  onChange({
-                    positionPrefs: { ...draft.positionPrefs, [position.id]: Number(event.target.value) },
-                  })
-                }
-              />
-            </div>
-          ))}
+          {sport === 'volleyball' &&
+            POSITIONS.map((position) => (
+              <div className="pref" key={position.id}>
+                <label htmlFor={`pref-${position.id}`}>{position.label}</label>
+                <input
+                  id={`pref-${position.id}`}
+                  type="number"
+                  min={0}
+                  max={36}
+                  value={draft.positionPrefs[position.id]}
+                  onChange={(event) =>
+                    onChange({
+                      positionPrefs: {
+                        ...draft.positionPrefs,
+                        [position.id]: Number(event.target.value),
+                      },
+                    })
+                  }
+                />
+              </div>
+            ))}
         </div>
       </details>
 

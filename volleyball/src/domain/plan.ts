@@ -1,3 +1,4 @@
+import { SPORTS, isRacketSport } from './sports';
 import { addMinutes, formatTime, normalizeDraft } from './draft';
 import {
   COURTS,
@@ -19,7 +20,7 @@ import {
   type TeamAssignment,
 } from './types';
 
-const TEAM_IDS = 'ABCDEFGH'.split('');
+const TEAM_IDS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const SKILL_VALUE = { newbie: 2, casual: 3, advanced: 4 } as const;
 
 /* ------------------------------------------------------------------ */
@@ -61,7 +62,11 @@ function skillPool(draft: Draft, total: number): Array<1 | 2 | 3 | 4 | 5> {
 /** 没有真实报名时，用位置偏好 + 水平结构生成可解释的“预估球员”。 */
 export function synthesizePlayers(draft: Draft): PlayerInput[] {
   const total = draft.targetPlayers;
-  const weights = POSITIONS.map((position) => draft.positionPrefs[position.id]);
+  const weights = POSITIONS.map((position) =>
+    (draft.sport ?? 'volleyball') === 'volleyball'
+      ? draft.positionPrefs[position.id]
+      : Number(position.id === 'flexible'),
+  );
   const counts = allocate(weights, total);
   const skills = skillPool(draft, total);
   const players: PlayerInput[] = [];
@@ -84,7 +89,10 @@ export function synthesizePlayers(draft: Draft): PlayerInput[] {
 /** 已报名的人优先，人数不足时按草稿估算补齐——这样“报名 → 重规划”是连续的。 */
 export function mergePlayers(draft: Draft, registered: PlayerInput[]): PlayerInput[] {
   if (registered.length === 0) return synthesizePlayers(draft);
-  const pool = synthesizePlayers({ ...draft, targetPlayers: draft.targetPlayers });
+  const pool = synthesizePlayers({
+    ...draft,
+    targetPlayers: draft.targetPlayers,
+  });
   const filled = [...registered];
   let index = 0;
   while (filled.length < draft.targetPlayers && index < pool.length) {
@@ -100,6 +108,8 @@ export function mergePlayers(draft: Draft, registered: PlayerInput[]): PlayerInp
 /* ------------------------------------------------------------------ */
 
 function idealTeamSize(draft: Draft, players: number): number {
+  if (draft.sport === 'football') return players >= 22 ? 11 : players >= 14 ? 7 : 5;
+  if (draft.sport === 'basketball') return players >= 10 ? 5 : 3;
   if (players <= 9) return Math.max(3, Math.floor(players / 2));
   const mix = draft.skillMix;
   const total = Math.max(1, mix.newbie + mix.casual + mix.advanced);
@@ -115,12 +125,16 @@ interface FormatCandidate extends PlanFormat {
   restTeams: number;
 }
 
-export function rankFormats(players: number, maxCourts: number, idealSize: number): FormatCandidate[] {
+export function rankFormats(
+  players: number,
+  maxCourts: number,
+  idealSize: number,
+  sizes: readonly number[] = SPORTS.volleyball.sizes,
+): FormatCandidate[] {
   const candidates: FormatCandidate[] = [];
-  for (let teamSize = 3; teamSize <= 8; teamSize += 1) {
+  for (const teamSize of sizes) {
     const teams = Math.ceil(players / teamSize);
-    if (teams < 2 || teams > 6) continue;
-    if (teams > maxCourts * 2) continue;
+    if (teams < 2) continue;
     const courts = Math.min(maxCourts, Math.floor(teams / 2));
     if (courts < 1) continue;
     const idle = teams * teamSize - players;
@@ -138,7 +152,9 @@ export function rankFormats(players: number, maxCourts: number, idealSize: numbe
       restTeams,
     });
   }
-  return candidates.sort((a, b) => a.cost - b.cost);
+  const simultaneous = candidates.filter((format) => format.teams <= maxCourts * 2);
+  const preferred = sizes === SPORTS.volleyball.sizes && simultaneous.length ? simultaneous : candidates;
+  return preferred.sort((a, b) => a.cost - b.cost);
 }
 
 /* ------------------------------------------------------------------ */
@@ -188,7 +204,8 @@ function evaluate(teams: PlayerInput[][], available: Record<PositionId, number>)
   }
   const averages = teams.map(averageSkill);
   const mean = averages.reduce((acc, value) => acc + value, 0) / Math.max(1, averages.length);
-  const variance = averages.reduce((acc, value) => acc + (value - mean) ** 2, 0) / Math.max(1, averages.length);
+  const variance =
+    averages.reduce((acc, value) => acc + (value - mean) ** 2, 0) / Math.max(1, averages.length);
   cost += Math.sqrt(variance) * 3;
   const sizes = teams.map((team) => team.length);
   cost += (Math.max(...sizes) - Math.min(...sizes)) * 0.5;
@@ -263,29 +280,39 @@ function buildRotation(teams: TeamAssignment[], courts: number, draft: Draft): R
   const ids = teams.map((team) => team.id);
   const list = ids.length % 2 === 0 ? [...ids] : [...ids, 'BYE'];
   const totalRounds = list.length - 1;
+  const waves = Math.ceil(Math.floor(ids.length / 2) / courts);
   const courtIds =
-    draft.courtIds.length > 0 ? draft.courtIds.slice(0, courts) : COURTS.slice(0, courts).map((court) => court.id);
-  const perRound = Math.max(15, Math.floor(draft.durationMin / Math.max(1, totalRounds)));
+    draft.courtIds.length > 0
+      ? draft.courtIds.slice(0, courts)
+      : COURTS.slice(0, courts).map((court) => court.id);
+  const scheduledRounds = Math.min(totalRounds, Math.max(1, Math.floor(draft.durationMin / (waves * 10))));
+  const perRound = Math.floor(draft.durationMin / Math.max(1, scheduledRounds * waves));
   const rounds: RotationRound[] = [];
-  for (let round = 0; round < totalRounds; round += 1) {
-    const matches: RotationMatch[] = [];
+  for (let round = 0; round < scheduledRounds; round += 1) {
+    const pairings: Array<{ home: string; away: string }> = [];
     for (let i = 0; i < list.length / 2; i += 1) {
       const home = list[i];
       const away = list[list.length - 1 - i];
       if (!home || !away || home === 'BYE' || away === 'BYE') continue;
-      const courtId = courtIds[matches.length] ?? courtIds[0]!;
-      matches.push({ courtId, home, away });
+      pairings.push({ home, away });
     }
-    const playing = new Set(matches.flatMap((match) => [match.home, match.away]));
-    const startISO = addMinutes(draft.startsAt, round * perRound);
-    rounds.push({
-      index: round,
-      label: `第 ${round + 1} 局`,
-      startISO,
-      endISO: addMinutes(startISO, perRound),
-      matches,
-      resting: ids.filter((id) => !playing.has(id)),
-    });
+    for (let offset = 0; offset < pairings.length; offset += courts) {
+      const matches: RotationMatch[] = pairings.slice(offset, offset + courts).map((match, index) => ({
+        ...match,
+        courtId: courtIds[index]!,
+      }));
+      const playing = new Set(matches.flatMap((match) => [match.home, match.away]));
+      const index = rounds.length;
+      const startISO = addMinutes(draft.startsAt, index * perRound);
+      rounds.push({
+        index,
+        label: '第 ' + (index + 1) + ' 局',
+        startISO,
+        endISO: addMinutes(startISO, perRound),
+        matches,
+        resting: ids.filter((id) => !playing.has(id)),
+      });
+    }
     const last = list.pop();
     if (last) list.splice(1, 0, last);
   }
@@ -312,7 +339,15 @@ export function buildPlan(input: PlanInput): Plan {
   const draft = normalizeDraft(input.draft);
   const players = input.players.length > 0 ? input.players : synthesizePlayers(draft);
   const idealSize = idealTeamSize(draft, players.length);
-  const formats = rankFormats(players.length, draft.maxCourts, idealSize);
+  const sport = draft.sport ?? 'volleyball';
+  const size = draft.racketFormat === 'doubles' ? 2 : 1;
+  const sizes = isRacketSport(sport) ? [size] : SPORTS[sport].sizes;
+  const formats = rankFormats(
+    players.length,
+    draft.maxCourts,
+    isRacketSport(sport) ? size : idealSize,
+    sizes,
+  );
   const best: FormatCandidate = formats[0] ?? {
     id: '2x4',
     teams: 2,
@@ -359,14 +394,14 @@ export function buildPlan(input: PlanInput): Plan {
       severity: 'info',
     });
   }
-  if (available.setter < best.teams) {
+  if (sport === 'volleyball' && available.setter < best.teams) {
     warnings.push({
       code: 'setter-short',
       message: `可分配二传只有 ${available.setter} 名，${best.teams - available.setter} 队需要由灵活队员兼任二传`,
       severity: 'warn',
     });
   }
-  if (available.libero === 0 && best.teams > 1) {
+  if (sport === 'volleyball' && available.libero === 0 && best.teams > 1) {
     warnings.push({
       code: 'libero-none',
       message: '没有填写自由人偏好，防守位置将由后排队员分担',
@@ -374,7 +409,7 @@ export function buildPlan(input: PlanInput): Plan {
     });
   }
   const teamSizes = teams.map((team) => team.players.length);
-  if (Math.min(...teamSizes) < 4) {
+  if (!isRacketSport(sport) && Math.min(...teamSizes) < Math.min(4, best.teamSize)) {
     warnings.push({
       code: 'small-team',
       message: `有队伍只有 ${Math.min(...teamSizes)} 人，建议补人或改为小场`,
@@ -384,7 +419,7 @@ export function buildPlan(input: PlanInput): Plan {
   if (rotation.length > 0 && draft.durationMin / rotation.length < 15) {
     warnings.push({
       code: 'short-round',
-      message: `轮换 ${rotation.length} 局，每局不足 15 分钟，建议延长时长或减少队伍`,
+      message: `轮换 ${rotation.length} 局，按当前时长平均每局不足 15 分钟，可增加场地或延长时长`,
       severity: 'warn',
     });
   }
@@ -392,8 +427,8 @@ export function buildPlan(input: PlanInput): Plan {
   const reasons: string[] = [
     `${players.length} 人分成 ${best.teams} 队（${teamSizes.join(' / ')} 人）`,
     `${best.courts} 块场地同时开打，${best.restTeams > 0 ? `每局 ${best.restTeams} 队轮换休息` : '每局所有队伍都能上场'}`,
-    `轮换 ${rotation.length} 局，每局约 ${Math.max(15, Math.floor(draft.durationMin / Math.max(1, rotation.length)))} 分钟`,
-    `按位置偏好与实力均衡分配：${teams.map((team) => `${team.label}平均 ${team.averageSkill}`).join('，')}`,
+    `轮换 ${rotation.length} 局，每局约 ${Math.floor(draft.durationMin / Math.max(1, rotation.length))} 分钟`,
+    `${sport === 'volleyball' ? '按位置偏好与实力分配' : '按实力分配'}：${teams.map((team) => `${team.label}平均 ${team.averageSkill}`).join('，')}`,
   ];
 
   const alternatives: PlanAlternative[] = formats
@@ -409,11 +444,16 @@ export function buildPlan(input: PlanInput): Plan {
     }));
 
   const signature = hashSignature(
-    `${best.id}|${teams.map((team) => `${team.id}:${team.players.map((player) => player.id).join(',')}`).join('|')}`,
+    `${sport}|${best.id}|${teams.map((team) => `${team.id}:${team.players.map((player) => player.id).join(',')}`).join('|')}`,
   );
 
   return {
-    format: { teams: best.teams, teamSize: best.teamSize, courts: best.courts, idle: best.idle },
+    format: {
+      teams: best.teams,
+      teamSize: best.teamSize,
+      courts: best.courts,
+      idle: best.idle,
+    },
     teams,
     rotation,
     warnings,

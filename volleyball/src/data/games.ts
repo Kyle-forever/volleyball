@@ -1,9 +1,12 @@
 ﻿import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import { isSport, isRacketSport, type SportId, type RacketFormat } from '../domain/sports';
 import { toLocalInput } from '../domain/draft';
 import { COURTS, COURT_LABELS, type CourtId, type Draft, type PositionId } from '../domain/types';
 import { CLOUD_ENABLED, SUPABASE_KEY, SUPABASE_URL } from './config';
 
-export const supabase: SupabaseClient | null = CLOUD_ENABLED ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+export const supabase: SupabaseClient | null = CLOUD_ENABLED
+  ? createClient(SUPABASE_URL, SUPABASE_KEY)
+  : null;
 
 export type DataMode = 'cloud' | 'demo';
 
@@ -14,6 +17,12 @@ export interface GameRegistration {
 }
 
 export interface Game {
+  sport?: SportId;
+  venue?: string;
+  indoor?: boolean;
+  racketFormat?: RacketFormat;
+  durationMin?: number;
+  courtIds?: CourtId[];
   id: string;
   title: string;
   startsAt: string;
@@ -37,6 +46,12 @@ interface RawRegistration {
 }
 
 interface RawGame {
+  sport?: string;
+  venue?: string | null;
+  indoor?: boolean;
+  racket_format?: RacketFormat | null;
+  duration_min?: number;
+  court_ids?: CourtId[] | null;
   id: string;
   title: string;
   starts_at: string;
@@ -163,6 +178,12 @@ function mapGame(row: RawGame): Game {
   });
   return {
     id: row.id,
+    sport: isSport(row.sport) ? row.sport : 'volleyball',
+    venue: row.venue ?? undefined,
+    indoor: row.indoor,
+    racketFormat: row.racket_format ?? undefined,
+    durationMin: row.duration_min,
+    courtIds: row.court_ids?.filter((id) => COURTS.some((court) => court.id === id)),
     title: row.title,
     startsAt: toLocalISO(row.starts_at),
     court: courtFromLabel(row.court),
@@ -180,9 +201,7 @@ export async function listGames(): Promise<Game[]> {
   }
   const { data, error } = await supabase
     .from('games')
-    .select(
-      'id,title,starts_at,court,max_players,status,host_id,registrations(player_id,preferred_position,profiles(nickname))',
-    )
+    .select('*,registrations(player_id,preferred_position,profiles(nickname))')
     .neq('status', 'cancelled')
     .gte('starts_at', new Date(Date.now() - 3_600_000).toISOString())
     .order('starts_at');
@@ -203,12 +222,20 @@ async function ensureProfile(user: User): Promise<void> {
 }
 
 export async function createGame(draft: Draft, hostName?: string): Promise<string> {
+  const sport = draft.sport ?? 'volleyball';
+  const racketFormat = isRacketSport(sport) ? (draft.racketFormat ?? 'singles') : undefined;
   if (isLocalMode()) {
     const games = readDemoGames();
     const id = `local-${Date.now()}`;
     const game: Game = {
       id,
       title: draft.title,
+      sport,
+      racketFormat,
+      venue: draft.venue?.trim(),
+      indoor: draft.indoor,
+      durationMin: draft.durationMin,
+      courtIds: draft.courtIds,
       startsAt: draft.startsAt,
       court: draft.courtIds[0] ?? 'west',
       maxPlayers: draft.targetPlayers,
@@ -231,6 +258,12 @@ export async function createGame(draft: Draft, hostName?: string): Promise<strin
       starts_at: new Date(draft.startsAt).toISOString(),
       court: COURT_LABELS[draft.courtIds[0] ?? 'west'],
       max_players: draft.targetPlayers,
+      sport,
+      venue: draft.venue?.trim() || null,
+      indoor: draft.indoor ?? false,
+      racket_format: racketFormat ?? null,
+      duration_min: draft.durationMin,
+      court_ids: draft.courtIds,
     })
     .select('id')
     .single();
@@ -249,7 +282,8 @@ export async function joinGame(gameId: string, user: SessionUser | null): Promis
     const target = games.find((game) => game.id === gameId);
     if (!target) throw new Error('球局不存在');
     if (target.registrations.length >= target.maxPlayers) throw new Error('球局已满');
-    if (user && target.registrations.some((item) => item.playerId === user.id)) throw new Error('你已经报名了');
+    if (user && target.registrations.some((item) => item.playerId === user.id))
+      throw new Error('你已经报名了');
     target.registrations.push({
       playerId: user?.id ?? `guest-${Date.now()}`,
       name: user?.name ?? '我',
@@ -259,7 +293,10 @@ export async function joinGame(gameId: string, user: SessionUser | null): Promis
     return;
   }
   if (!supabase) throw new Error('云端未配置');
-  const { error } = await supabase.rpc('join_game', { p_game_id: gameId, p_position: null });
+  const { error } = await supabase.rpc('join_game', {
+    p_game_id: gameId,
+    p_position: null,
+  });
   if (error) throw new Error(error.message.includes('已满') ? '球局已满' : error.message);
 }
 
@@ -276,7 +313,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     return {
       id: user.id,
       email: user.email ?? '',
-      name: (user.user_metadata as { nickname?: string } | null)?.nickname ?? user.email?.split('@')[0] ?? '球友',
+      name:
+        (user.user_metadata as { nickname?: string } | null)?.nickname ?? user.email?.split('@')[0] ?? '球友',
     };
   } catch {
     return null;
@@ -287,7 +325,11 @@ export async function signIn(email: string, password: string): Promise<void> {
   if (isLocalMode()) {
     localStorage.setItem(
       'yqj-demo-user',
-      JSON.stringify({ id: 'demo-user', email, name: email.split('@')[0] ?? '我' }),
+      JSON.stringify({
+        id: 'demo-user',
+        email,
+        name: email.split('@')[0] ?? '我',
+      }),
     );
     return;
   }
@@ -329,7 +371,10 @@ export function onAuthChange(onChange: (user: SessionUser | null) => void): () =
         ? {
             id: user.id,
             email: user.email ?? '',
-            name: (user.user_metadata as { nickname?: string } | null)?.nickname ?? user.email?.split('@')[0] ?? '球友',
+            name:
+              (user.user_metadata as { nickname?: string } | null)?.nickname ??
+              user.email?.split('@')[0] ??
+              '球友',
           }
         : null,
     );
