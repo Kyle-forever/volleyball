@@ -81,10 +81,7 @@ export function GameManagement({ game, manage }: GameManagementProps) {
           className="btn game-management-danger game-management-disband"
           disabled={Boolean(pending)}
           onClick={() =>
-            void apply(
-              { type: 'disband' },
-              '解散「' + game.title + '」？球局将关闭报名和聊天，并从球局列表移除。',
-            )
+            void apply({ type: 'disband' }, '解散「' + game.title + '」？球局将关闭报名和聊天，并从球局列表移除。')
           }
         >
           {pending === 'disband' ? '正在解散…' : '解散球局'}

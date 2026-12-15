@@ -39,8 +39,7 @@ export function estimateFeasibility({ sport, target, registrations, indoor, weat
   const matched = matchPositions(registrations, slots);
   const gaps = slots.length
     ? VOLLEYBALL_SIGNUP_POSITIONS.flatMap((id) => {
-        const need =
-          slots.filter((slot) => slot === id).length - matched.filter((slot) => slot === id).length;
+        const need = slots.filter((slot) => slot === id).length - matched.filter((slot) => slot === id).length;
         return need > 0 ? [{ position: POSITION_LABELS[id], count: need }] : [];
       })
     : [];
@@ -49,9 +48,7 @@ export function estimateFeasibility({ sport, target, registrations, indoor, weat
   const headcountScore = Math.min(1, registered / Math.max(1, target));
   const rosterWeight = slots.length ? 0.65 : 0.8;
   const roleScore = slots.length ? matched.length / slots.length : 0;
-  const weightedScore = Math.round(
-    100 * (rosterWeight * headcountScore + 0.15 * roleScore + 0.2 * weatherScore),
-  );
+  const weightedScore = Math.round(100 * (rosterWeight * headcountScore + 0.15 * roleScore + 0.2 * weatherScore));
   const percent = weatherStatus === 'reschedule' ? Math.min(45, weightedScore) : weightedScore;
 
   return {

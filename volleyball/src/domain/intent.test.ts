@@ -24,6 +24,13 @@ describe('自然语言需求解析（本地兜底）', () => {
     expect(result.patch.startsAt).toBe('2026-12-07T19:30');
   });
 
+  it('支持自定义开场地球场数量', () => {
+    const result = parseIntentLocal('周五晚 32 个人，开四块场地', NOW);
+    expect(result.patch.targetPlayers).toBe(32);
+    expect(result.patch.maxCourts).toBe(4);
+    expect(result.patch.courtIds?.length).toBe(3);
+  });
+
   it('信息不足时明确提示需要确认', () => {
     const result = parseIntentLocal('今晚想打球', NOW);
     expect(result.uncertainty.length).toBeGreaterThan(0);

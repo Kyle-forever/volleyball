@@ -2,13 +2,7 @@ import { useState } from 'react';
 import { explainFeasibility } from '../data/feasibility';
 import type { FeasibilityEstimate } from '../domain/feasibility';
 
-export function GameFeasibility({
-  estimate,
-  signedIn,
-}: {
-  estimate: FeasibilityEstimate;
-  signedIn: boolean;
-}) {
+export function GameFeasibility({ estimate, signedIn }: { estimate: FeasibilityEstimate; signedIn: boolean }) {
   const [analysis, setAnalysis] = useState<{ snapshot: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const snapshot = JSON.stringify(estimate);

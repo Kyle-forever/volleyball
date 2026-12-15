@@ -1,23 +1,10 @@
 import { useState } from 'react';
+import { clamp, MAX_COURTS, MIN_COURTS } from '../domain/draft';
+import { nearestCourt, type Coords } from '../domain/geo';
 import type { PlanChange } from '../domain/diff';
 import type { IntentResult } from '../domain/intent';
-import {
-  SPORTS,
-  isRacketSport,
-  minPlayers,
-  sportCourtLabel,
-  type SportId,
-  type RacketFormat,
-} from '../domain/sports';
-import {
-  COURTS,
-  POSITIONS,
-  SKILL_LABELS,
-  type CourtId,
-  type Draft,
-  type Plan,
-  type SkillLevel,
-} from '../domain/types';
+import { SPORTS, isRacketSport, minPlayers, sportCourtLabel, type SportId, type RacketFormat } from '../domain/sports';
+import { COURTS, POSITIONS, SKILL_LABELS, type CourtId, type Draft, type Plan, type SkillLevel } from '../domain/types';
 import type { WeatherAssessment } from '../domain/weather';
 import { PlanView } from './PlanView';
 
@@ -32,6 +19,9 @@ interface PlannerProps {
   changes: PlanChange[];
   published: boolean;
   publishing: boolean;
+  coords: Coords | null;
+  locating: boolean;
+  onLocate: () => Promise<Coords | null>;
   onAcceptChanges: () => void;
   onPublish: () => void;
 }
@@ -43,8 +33,7 @@ const EXAMPLES = [
 ];
 
 export function Planner(props: PlannerProps) {
-  const { draft, onChange, intent, parsing, onParse, plan, assessment, changes, published, publishing } =
-    props;
+  const { draft, onChange, intent, parsing, onParse, plan, assessment, changes, published, publishing } = props;
   const [text, setText] = useState('');
   const sport = draft.sport ?? 'volleyball';
   const minimum = minPlayers(sport, draft.racketFormat);
@@ -56,6 +45,25 @@ export function Planner(props: PlannerProps) {
     onChange({ courtIds: next.slice(0, 3) });
   }
 
+  function pickVenue(id: CourtId) {
+    const others = draft.courtIds.filter((court) => court !== id);
+    const courtIds = [id, ...others].slice(0, 3);
+    onChange({ courtIds, maxCourts: Math.max(1, draft.maxCourts) });
+  }
+
+  async function pickNearestVenue() {
+    const position = await props.onLocate();
+    if (position) {
+      const court = nearestCourt(position);
+      const primaryLabel = sportCourtLabel(sport, court);
+      const sportSite = sport === 'volleyball' ? undefined : primaryLabel;
+      onChange({
+        courtIds: [court, ...draft.courtIds.filter((id) => id !== court)].slice(0, 3),
+        ...(sportSite ? { venue: draft.venue?.trim() ? draft.venue : sportSite } : {}),
+      });
+    }
+  }
+
   return (
     <div className="planner">
       <div className="intent">
@@ -65,12 +73,7 @@ export function Planner(props: PlannerProps) {
           placeholder="例如：周五晚七点，约 4 人打羽毛球双打"
           onChange={(event) => setText(event.target.value)}
         />
-        <button
-          type="button"
-          className="btn primary"
-          disabled={parsing || !text.trim()}
-          onClick={() => onParse(text)}
-        >
+        <button type="button" className="btn primary" disabled={parsing || !text.trim()} onClick={() => onParse(text)}>
           {parsing ? '解析中…' : 'AI 解析需求'}
         </button>
       </div>
@@ -104,9 +107,7 @@ export function Planner(props: PlannerProps) {
             ))}
             {intent.understood.length === 0 && <span className="fact">没有识别出明确需求，请手动填写</span>}
           </div>
-          {intent.uncertainty.length > 0 && (
-            <p className="uncertain">需要你确认：{intent.uncertainty.join('；')}</p>
-          )}
+          {intent.uncertainty.length > 0 && <p className="uncertain">需要你确认：{intent.uncertainty.join('；')}</p>}
         </div>
       )}
 
@@ -146,11 +147,7 @@ export function Planner(props: PlannerProps) {
         )}
         <label className="field">
           球局名称
-          <input
-            value={draft.title}
-            maxLength={40}
-            onChange={(event) => onChange({ title: event.target.value })}
-          />
+          <input value={draft.title} maxLength={40} onChange={(event) => onChange({ title: event.target.value })} />
         </label>
         {sport !== 'volleyball' && (
           <>
@@ -196,10 +193,7 @@ export function Planner(props: PlannerProps) {
         </label>
         <label className="field">
           时长
-          <select
-            value={draft.durationMin}
-            onChange={(event) => onChange({ durationMin: Number(event.target.value) })}
-          >
+          <select value={draft.durationMin} onChange={(event) => onChange({ durationMin: Number(event.target.value) })}>
             <option value={60}>1 小时</option>
             <option value={90}>1.5 小时</option>
             <option value={120}>2 小时</option>
@@ -207,8 +201,18 @@ export function Planner(props: PlannerProps) {
             <option value={180}>3 小时</option>
           </select>
         </label>
+        <label className="field">
+          场地数量（最多同时开）
+          <input
+            type="number"
+            min={MIN_COURTS}
+            max={MAX_COURTS}
+            value={draft.maxCourts}
+            onChange={(event) => onChange({ maxCourts: clamp(Number(event.target.value), MIN_COURTS, MAX_COURTS) })}
+          />
+        </label>
         <div className="field">
-          可用场地
+          具体场地（到场地点可切换）
           <div className="courts">
             {COURTS.map((court) => (
               <button
@@ -222,6 +226,9 @@ export function Planner(props: PlannerProps) {
               </button>
             ))}
           </div>
+          {draft.maxCourts > draft.courtIds.length && (
+            <small style={{ color: 'var(--muted)' }}>超过已选具体球场的部分按“第 N 场地”排轮换</small>
+          )}
         </div>
       </div>
 
@@ -284,6 +291,10 @@ export function Planner(props: PlannerProps) {
         publishing={publishing}
         onAcceptChanges={props.onAcceptChanges}
         onPublish={props.onPublish}
+        onVenueChange={pickVenue}
+        coords={props.coords}
+        locating={props.locating}
+        onPickNearestVenue={() => void pickNearestVenue()}
       />
     </div>
   );

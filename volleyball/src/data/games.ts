@@ -3,10 +3,9 @@ import { isSport, isRacketSport, type SportId, type RacketFormat } from '../doma
 import { toLocalInput } from '../domain/draft';
 import { COURTS, COURT_LABELS, POSITIONS, type CourtId, type Draft, type PositionId } from '../domain/types';
 import { CLOUD_ENABLED, SUPABASE_KEY, SUPABASE_URL } from './config';
+import { friendlyJoinError } from './errors';
 
-export const supabase: SupabaseClient | null = CLOUD_ENABLED
-  ? createClient(SUPABASE_URL, SUPABASE_KEY)
-  : null;
+export const supabase: SupabaseClient | null = CLOUD_ENABLED ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
 export type DataMode = 'cloud' | 'demo';
 
@@ -177,11 +176,7 @@ function mapGame(row: RawGame): Game {
       name: profile?.nickname ?? '球友',
       position,
       positions: Array.isArray(item.preferred_positions)
-        ? [
-            ...new Set(
-              item.preferred_positions.filter((id): id is PositionId => POSITION_SET.has(id as PositionId)),
-            ),
-          ]
+        ? [...new Set(item.preferred_positions.filter((id): id is PositionId => POSITION_SET.has(id as PositionId)))]
         : [],
     };
   });
@@ -281,22 +276,17 @@ export async function createGame(draft: Draft, hostName?: string): Promise<strin
     p_game_id: data.id as string,
     p_position: null,
   });
-  if (joinError) throw new Error(`球局已创建，但自动报名失败：${joinError.message}`);
+  if (joinError) throw new Error(`球局已创建，但自动报名失败：${friendlyJoinError(joinError.message)}`);
   return data.id as string;
 }
 
-export async function joinGame(
-  gameId: string,
-  user: SessionUser | null,
-  positions: PositionId[] = [],
-): Promise<void> {
+export async function joinGame(gameId: string, user: SessionUser | null, positions: PositionId[] = []): Promise<void> {
   if (isLocalMode()) {
     const games = readDemoGames();
     const target = games.find((game) => game.id === gameId);
     if (!target) throw new Error('球局不存在');
     if (target.registrations.length >= target.maxPlayers) throw new Error('球局已满');
-    if (user && target.registrations.some((item) => item.playerId === user.id))
-      throw new Error('你已经报名了');
+    if (user && target.registrations.some((item) => item.playerId === user.id)) throw new Error('你已经报名了');
     target.registrations.push({
       playerId: user?.id ?? `guest-${Date.now()}`,
       name: user?.name ?? '我',
@@ -312,7 +302,7 @@ export async function joinGame(
     p_position: positions[0] ?? null,
     ...(positions.length > 0 ? { p_positions: positions } : {}),
   });
-  if (error) throw new Error(error.message.includes('已满') ? '球局已满' : error.message);
+  if (error) throw new Error(friendlyJoinError(error.message));
 }
 
 export async function leaveGame(gameId: string, user: SessionUser): Promise<void> {
@@ -353,8 +343,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     return {
       id: user.id,
       email: user.email ?? '',
-      name:
-        (user.user_metadata as { nickname?: string } | null)?.nickname ?? user.email?.split('@')[0] ?? '球友',
+      name: (user.user_metadata as { nickname?: string } | null)?.nickname ?? user.email?.split('@')[0] ?? '球友',
     };
   } catch {
     return null;
@@ -411,10 +400,7 @@ export function onAuthChange(onChange: (user: SessionUser | null) => void): () =
         ? {
             id: user.id,
             email: user.email ?? '',
-            name:
-              (user.user_metadata as { nickname?: string } | null)?.nickname ??
-              user.email?.split('@')[0] ??
-              '球友',
+            name: (user.user_metadata as { nickname?: string } | null)?.nickname ?? user.email?.split('@')[0] ?? '球友',
           }
         : null,
     );

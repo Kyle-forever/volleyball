@@ -6,6 +6,8 @@ export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 36;
 export const MIN_DURATION = 45;
 export const MAX_DURATION = 240;
+export const MIN_COURTS = 1;
+export const MAX_COURTS = 6;
 
 export function pad2(value: number): string {
   return value < 10 ? `0${value}` : String(value);
@@ -56,7 +58,7 @@ export function createDefaultDraft(now = new Date()): Draft {
       libero: 2,
       flexible: 3,
     },
-    maxCourts: 3,
+    maxCourts: 2,
   };
 }
 
@@ -88,15 +90,11 @@ export function normalizeDraft(input: Draft): Draft {
     title: input.title.trim().slice(0, 40) || '临时球局',
     startsAt: input.startsAt,
     durationMin: clamp(input.durationMin, MIN_DURATION, MAX_DURATION),
-    targetPlayers: clamp(
-      input.targetPlayers,
-      minPlayers(input.sport ?? 'volleyball', input.racketFormat),
-      MAX_PLAYERS,
-    ),
+    targetPlayers: clamp(input.targetPlayers, minPlayers(input.sport ?? 'volleyball', input.racketFormat), MAX_PLAYERS),
     courtIds: uniqueCourts.length > 0 ? uniqueCourts.slice(0, 3) : ['west'],
     skillMix,
     positionPrefs,
-    maxCourts: Math.max(1, uniqueCourts.length),
+    maxCourts: clamp(input.maxCourts ?? Math.max(1, uniqueCourts.length), MIN_COURTS, MAX_COURTS),
   };
 }
 
@@ -125,8 +123,7 @@ export function validateDraft(draft: Draft, now = new Date()): DraftIssue[] {
   if (sport !== 'volleyball' && !draft.venue?.trim()) {
     issues.push({ field: 'venue', message: '请填写球局地点' });
   }
-  if (draft.targetPlayers > MAX_PLAYERS)
-    issues.push({ field: 'targetPlayers', message: '超过 36 人建议拆成多场' });
+  if (draft.targetPlayers > MAX_PLAYERS) issues.push({ field: 'targetPlayers', message: '超过 36 人建议拆成多场' });
   if (draft.courtIds.length === 0) issues.push({ field: 'courtIds', message: '至少选一块场地' });
   if (draft.durationMin < MIN_DURATION) issues.push({ field: 'durationMin', message: '时长至少 45 分钟' });
   return issues;
@@ -148,8 +145,7 @@ export function sportDefaults(sport: SportId): Partial<Draft> {
 export function formatDay(iso: string, now = new Date()): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '--';
-  const startOfDay = (value: Date) =>
-    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const startOfDay = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
   const diffDays = Math.round((startOfDay(date) - startOfDay(now)) / 86_400_000);
   if (diffDays === 0) return '今天';
   if (diffDays === 1) return '明天';

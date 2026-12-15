@@ -69,11 +69,7 @@ function toDate(value: string): Date {
 }
 
 /** 取球局时段内的预报样本（含开始所在小时，不含结束时刻）。 */
-export function sliceWindow(
-  series: HourlySeries,
-  startISO: string,
-  durationMin: number,
-): WeatherWindow | null {
+export function sliceWindow(series: HourlySeries, startISO: string, durationMin: number): WeatherWindow | null {
   const start = toDate(startISO);
   if (Number.isNaN(start.getTime())) return null;
   const end = new Date(start.getTime() + durationMin * 60_000);
@@ -159,14 +155,11 @@ export function assessWeather(
   const warn = windTone === 'warn' || gustTone === 'warn' || precipTone === 'warn';
 
   if (gustTone === 'bad') reasons.push(`阵风最高 ${Math.round(window.maxGust)} km/h，高球会明显发飘`);
-  if (windTone === 'bad')
-    reasons.push(`持续风速 ${Math.round(window.maxWind)} km/h，球的落点和线路可能受影响`);
+  if (windTone === 'bad') reasons.push(`持续风速 ${Math.round(window.maxWind)} km/h，球的落点和线路可能受影响`);
   if (precipTone === 'bad') reasons.push(`降雨概率 ${Math.round(window.maxPrecip)}%，场地湿滑风险高`);
   if (!bad && gustTone === 'warn') reasons.push(`阵风 ${Math.round(window.maxGust)} km/h，建议选避风场地`);
-  if (!bad && windTone === 'warn')
-    reasons.push(`风速 ${Math.round(window.maxWind)} km/h，属于可打但需要留意的范围`);
-  if (!bad && precipTone === 'warn')
-    reasons.push(`降雨概率 ${Math.round(window.maxPrecip)}%，建议出发前再确认一次`);
+  if (!bad && windTone === 'warn') reasons.push(`风速 ${Math.round(window.maxWind)} km/h，属于可打但需要留意的范围`);
+  if (!bad && precipTone === 'warn') reasons.push(`降雨概率 ${Math.round(window.maxPrecip)}%，建议出发前再确认一次`);
   if (!bad && !warn) reasons.push('风速、阵风与降雨都在舒适范围');
 
   const verdict: WeatherVerdict = bad ? 'reschedule' : warn ? 'caution' : 'good';

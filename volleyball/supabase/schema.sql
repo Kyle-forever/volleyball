@@ -64,25 +64,49 @@ create policy "players leave themselves" on public.registrations for delete to a
 create index if not exists games_starts_at_idx on public.games (starts_at) where status = 'open';
 create index if not exists registrations_game_id_idx on public.registrations (game_id);
 
--- 容量安全的报名：select ... for update 锁住球局行，并发报名不会超员
+-- 容量安全的报名：select ... for update 锁住球局行，并发报名不会超员。
+--
+-- 必须用 security definer，不能用 security invoker：
+-- 在 security invoker 下，SELECT ... FOR UPDATE 除了 SELECT 策略还要通过 UPDATE 的 RLS 策略，
+-- 而 games 的 UPDATE 策略只允许主办人（host_id = auth.uid()）。非主办人锁行时这一行会被
+-- RLS 过滤掉，于是 `not found`，误报“球局不存在或已关闭”——这就是“别人能看到球局、点报名却
+-- 提示不存在”的原因。改为 definer 后由函数内部显式校验登录、状态与容量，RLS 不再参与锁行。
 create or replace function public.join_game(p_game_id uuid, p_position text default null)
-returns void language plpgsql security invoker set search_path = public as $$
-declare g public.games%rowtype;
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  g public.games%rowtype;
+  uid uuid := auth.uid();
 begin
+  if uid is null then
+    raise exception '请先登录再报名';
+  end if;
   select * into g from public.games where id = p_game_id and status = 'open' for update;
   if not found then raise exception '球局不存在或已关闭'; end if;
   if (select count(*) from public.registrations where game_id = p_game_id) >= g.max_players then
     raise exception '球局已满';
   end if;
+  if exists (
+    select 1 from public.registrations where game_id = p_game_id and player_id = uid
+  ) then
+    return;
+  end if;
   insert into public.registrations(game_id, player_id, preferred_position)
-  values (p_game_id, auth.uid(), p_position)
-  on conflict (game_id, player_id) do nothing;
+  values (p_game_id, uid, p_position);
 end; $$;
 
+-- 退出报名走 RLS 就够了（只能删自己那条），保持 invoker，但同样收紧执行权限。
 create or replace function public.leave_game(p_game_id uuid)
 returns void language sql security invoker set search_path = public as $$
   delete from public.registrations where game_id = p_game_id and player_id = auth.uid();
 $$;
 
+-- 函数默认对 PUBLIC 授予 execute。definer 函数必须显式收回，再只授给已登录用户，
+-- 否则匿名请求也能执行它以函数所有者身份写报名表。
+revoke all on function public.join_game(uuid, text) from public, anon;
+revoke all on function public.leave_game(uuid) from public, anon;
 grant execute on function public.join_game(uuid, text) to authenticated;
 grant execute on function public.leave_game(uuid) to authenticated;

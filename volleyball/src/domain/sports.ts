@@ -1,4 +1,4 @@
-import { COURT_LABELS, type CourtId } from './types';
+import { COURT_LABELS, courtSlotLabel, type CourtId, type CourtSlotId } from './types';
 
 export const SPORTS = {
   volleyball: { label: '排球', players: 18, sizes: [3, 4, 5, 6, 7, 8] },
@@ -24,9 +24,11 @@ export function minPlayers(sport: SportId, format: RacketFormat = 'singles'): nu
   return isRacketSport(sport) && format === 'doubles' ? 4 : SPORTS[sport].sizes[0] * 2;
 }
 
-export function sportCourtLabel(sport: SportId, id: CourtId): string {
-  if (sport === 'volleyball') return COURT_LABELS[id];
-  const number = id === 'west' ? 1 : id === 'middle' ? 2 : 3;
+export function sportCourtLabel(sport: SportId, id: CourtSlotId): string {
+  if (id.startsWith('slot-')) return courtSlotLabel(id);
+  const courtId = id as CourtId;
+  if (sport === 'volleyball') return COURT_LABELS[courtId];
+  const number = courtId === 'west' ? 1 : courtId === 'middle' ? 2 : 3;
   return (sport === 'tableTennis' ? '球台 ' : '场地 ') + number;
 }
 

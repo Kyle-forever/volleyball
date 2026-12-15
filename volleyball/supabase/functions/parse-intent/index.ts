@@ -22,6 +22,7 @@ const SYSTEM_PROMPT = `你是校园野球局（排球、足球、篮球、乒乓
 - durationMin: 60-180 的整数
 - targetPlayers: 2-36 的整数
 - courtIds: 数组，只能取 "west" | "middle" | "east"
+- maxCourts: 1-6 的整数，表示最多同时开几块场地；用户没提场地数量时不要编造
 - skillMix: { newbie, casual, advanced } 三个非负整数，和约等于 targetPlayers
 - understood: 3-6 条“我理解到的需求”，每条不超过 20 字，用用户能看懂的话
 - uncertainty: 0-3 条需要用户确认的点
@@ -29,7 +30,7 @@ const SYSTEM_PROMPT = `你是校园野球局（排球、足球、篮球、乒乓
 
 规则：
 1. 用户没说的人数、时间不要编造，写进 uncertainty。
-2. “两场/两块场地”对应 courtIds 取前两个；“三块”取三个。
+2. “两场/两块场地”对应 courtIds 取前两个；“三块”取三个；用户说“开四块/五块/六块场地”时把 maxCourts 设为对应数字（courtIds 只取前三个已命名球场）。
 3. 新手多 → newbie 占比约 60%；熟手多 → advanced 占比约 45%。
 4. 不确定就降低 confidence，不要猜。`;
 
@@ -46,9 +47,7 @@ function feasibilityMetrics(input: unknown): string {
   if (!input || typeof input !== 'object') return '';
   const data = input as Record<string, unknown>;
   const number = (value: unknown, max: number) =>
-    typeof value === 'number' && Number.isFinite(value)
-      ? Math.round(Math.max(0, Math.min(max, value)))
-      : null;
+    typeof value === 'number' && Number.isFinite(value) ? Math.round(Math.max(0, Math.min(max, value))) : null;
   const sport = ['volleyball', 'football', 'basketball', 'tableTennis', 'tennis', 'badminton'].find(
     (item) => item === data.sport,
   );
@@ -69,8 +68,7 @@ function feasibilityMetrics(input: unknown): string {
         return position && count ? [{ position, count }] : [];
       })
     : [];
-  const weather =
-    data.weather && typeof data.weather === 'object' ? (data.weather as Record<string, unknown>) : {};
+  const weather = data.weather && typeof data.weather === 'object' ? (data.weather as Record<string, unknown>) : {};
   const status =
     ['good', 'caution', 'reschedule', '室内', '无预报'].find((item) => item === weather.status) ?? '无预报';
 
@@ -150,9 +148,7 @@ Deno.serve(async (request: Request) => {
         model,
         temperature: 0.2,
         ...(feasibility ? { max_tokens: 512 } : {}),
-        ...(feasibility && new URL(baseUrl).hostname === 'api.deepseek.com'
-          ? { thinking: { type: 'disabled' } }
-          : {}),
+        ...(feasibility && new URL(baseUrl).hostname === 'api.deepseek.com' ? { thinking: { type: 'disabled' } } : {}),
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: feasibility ? FEASIBILITY_PROMPT : SYSTEM_PROMPT },

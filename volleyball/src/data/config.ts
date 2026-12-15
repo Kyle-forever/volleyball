@@ -18,4 +18,3 @@ export const WEATHER_LAT = Number(import.meta.env.VITE_WEATHER_LAT ?? '40.16');
 export const WEATHER_LON = Number(import.meta.env.VITE_WEATHER_LON ?? '116.29');
 
 export const CLOUD_ENABLED = Boolean(SUPABASE_URL && SUPABASE_KEY);
-

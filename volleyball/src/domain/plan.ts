@@ -204,8 +204,7 @@ function evaluate(teams: PlayerInput[][], available: Record<PositionId, number>)
   }
   const averages = teams.map(averageSkill);
   const mean = averages.reduce((acc, value) => acc + value, 0) / Math.max(1, averages.length);
-  const variance =
-    averages.reduce((acc, value) => acc + (value - mean) ** 2, 0) / Math.max(1, averages.length);
+  const variance = averages.reduce((acc, value) => acc + (value - mean) ** 2, 0) / Math.max(1, averages.length);
   cost += Math.sqrt(variance) * 3;
   const sizes = teams.map((team) => team.length);
   cost += (Math.max(...sizes) - Math.min(...sizes)) * 0.5;
@@ -281,10 +280,12 @@ function buildRotation(teams: TeamAssignment[], courts: number, draft: Draft): R
   const list = ids.length % 2 === 0 ? [...ids] : [...ids, 'BYE'];
   const totalRounds = list.length - 1;
   const waves = Math.ceil(Math.floor(ids.length / 2) / courts);
-  const courtIds =
-    draft.courtIds.length > 0
-      ? draft.courtIds.slice(0, courts)
-      : COURTS.slice(0, courts).map((court) => court.id);
+  const namedCourts: CourtId[] =
+    draft.courtIds.length > 0 ? draft.courtIds : COURTS.slice(0, courts).map((court) => court.id);
+  const courtIds: RotationMatch['courtId'][] = Array.from(
+    { length: courts },
+    (_, index) => namedCourts[index] ?? (`slot-${index + 1}` as const),
+  );
   const scheduledRounds = Math.min(totalRounds, Math.max(1, Math.floor(draft.durationMin / (waves * 10))));
   const perRound = Math.floor(draft.durationMin / Math.max(1, scheduledRounds * waves));
   const rounds: RotationRound[] = [];
@@ -342,12 +343,7 @@ export function buildPlan(input: PlanInput): Plan {
   const sport = draft.sport ?? 'volleyball';
   const size = draft.racketFormat === 'doubles' ? 2 : 1;
   const sizes = isRacketSport(sport) ? [size] : SPORTS[sport].sizes;
-  const formats = rankFormats(
-    players.length,
-    draft.maxCourts,
-    isRacketSport(sport) ? size : idealSize,
-    sizes,
-  );
+  const formats = rankFormats(players.length, draft.maxCourts, isRacketSport(sport) ? size : idealSize, sizes);
   const best: FormatCandidate = formats[0] ?? {
     id: '2x4',
     teams: 2,
@@ -414,6 +410,13 @@ export function buildPlan(input: PlanInput): Plan {
       code: 'small-team',
       message: `有队伍只有 ${Math.min(...teamSizes)} 人，建议补人或改为小场`,
       severity: 'warn',
+    });
+  }
+  if (best.courts < draft.maxCourts) {
+    warnings.push({
+      code: 'courts-capped',
+      message: `按当前人数，实际只需 ${best.courts} 块场地（上限 ${draft.maxCourts} 块），其余场地暂不启用`,
+      severity: 'info',
     });
   }
   if (rotation.length > 0 && draft.durationMin / rotation.length < 15) {

@@ -1,11 +1,6 @@
 import { describeWeatherCode, windDirectionLabel, type CurrentWeather } from '../data/weather';
 import { formatDayTime } from '../domain/draft';
-import {
-  formatWindowTime,
-  verdictLabel,
-  type AlternativeWindow,
-  type WeatherAssessment,
-} from '../domain/weather';
+import { formatWindowTime, verdictLabel, type AlternativeWindow, type WeatherAssessment } from '../domain/weather';
 
 interface WeatherCardProps {
   current: CurrentWeather | null;
@@ -72,8 +67,7 @@ export function WeatherCard({
           降雨 <b>{window ? Math.round(window.maxPrecip) : '--'}%</b>
         </span>
         <span>
-          时段{' '}
-          <b>{window ? `${formatWindowTime(window.startISO)}–${formatWindowTime(window.endISO)}` : '--'}</b>
+          时段 <b>{window ? `${formatWindowTime(window.startISO)}–${formatWindowTime(window.endISO)}` : '--'}</b>
         </span>
       </div>
 
@@ -94,11 +88,7 @@ export function WeatherCard({
           <>
             更稳的时段：
             {alternatives.map((option) => (
-              <button
-                key={option.window.startISO}
-                type="button"
-                onClick={() => onPickTime(option.window.startISO)}
-              >
+              <button key={option.window.startISO} type="button" onClick={() => onPickTime(option.window.startISO)}>
                 {formatDayTime(option.window.startISO)}（{verdictLabel(option.assessment.verdict)}）
               </button>
             ))}

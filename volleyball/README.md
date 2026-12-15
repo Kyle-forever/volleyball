@@ -16,19 +16,24 @@
 
 ## 核心能力
 
-| 能力         | 说明                                                                     | 代码位置                                     |
-| ------------ | ------------------------------------------------------------------------ | -------------------------------------------- |
-| 自然语言组局 | 一句话解析成结构化草稿；LLM 不可用时自动回退本地解析                     | `src/domain/intent.ts`、`src/data/intent.ts` |
-| 风况时段决策 | 按球局开始时间取预报窗口，给出“适合开局 / 谨慎确认 / 建议改期”和触发原因 | `src/domain/weather.ts`                      |
-| 可解释分队   | 先按实力蛇形均衡，再做位置修复与局部搜索；输出每队角色分布与平均经验     | `src/domain/plan.ts`                         |
-| 轮换安排     | 圆桌轮转算法生成每局对局与轮休，保证上场次数均衡                         | `src/domain/plan.ts`                         |
-| 方案 diff    | 人数/报名变化后展示“变了什么”，由组织者决定是否接受                      | `src/domain/diff.ts`                         |
-| 发布与报名   | Supabase 认证 + RLS + 容量安全 RPC；断网时切换本地演示存储               | `src/data/games.ts`、`supabase/schema.sql`   |
+| 能力           | 说明                                                                        | 代码位置                                                                      |
+| -------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 自然语言组局   | 一句话解析成结构化草稿；LLM 不可用时自动回退本地解析                        | `src/domain/intent.ts`、`src/data/intent.ts`                                  |
+| 风况时段决策   | 按球局开始时间取预报窗口，给出“适合开局 / 谨慎确认 / 建议改期”和触发原因    | `src/domain/weather.ts`                                                       |
+| 可解释分队     | 先按实力蛇形均衡，再做位置修复与局部搜索；输出每队角色分布与平均经验        | `src/domain/plan.ts`                                                          |
+| 轮换安排       | 圆桌轮转算法生成每局对局与轮休，保证上场次数均衡                            | `src/domain/plan.ts`                                                          |
+| 方案 diff      | 人数/报名变化后展示“变了什么”，由组织者决定是否接受                         | `src/domain/diff.ts`                                                          |
+| 开场执行       | 签到确认到场 → 逐局开始/结束/跳过 → 按实际到场重算方案                      | `src/domain/session.ts`、`src/components/SessionRunner.tsx`                   |
+| 本场复盘       | 到场率、完成局数、每人上场/轮休/等待、场地利用率与下次建议                  | `src/domain/session.ts`、`src/components/ReviewCard.tsx`                      |
+| 发布与报名     | Supabase 认证 + RLS + 容量安全 RPC；断网时切换本地演示存储                  | `src/data/games.ts`、`supabase/schema.sql`                                    |
+| 场地选择与筛选 | 发布时选择到场球场，找球局时按球场筛选，可叠加“还有空位”                    | `src/components/PlanView.tsx`、`src/components/GameList.tsx`                  |
+| GPS 距离       | 浏览器定位计算到各球场距离，按距离推荐/排序；失败自动回退手动选择           | `src/data/geolocation.ts`、`src/domain/geo.ts`、`src/components/GameList.tsx` |
+| 自定义场地数量 | 草稿与发布支持设置最多同时开 1—6 块场地，超出命名球场的部分按虚拟槽位排轮换 | `src/domain/draft.ts`、`src/domain/plan.ts`、`src/components/Planner.tsx`     |
 
 ## 多运动版上线
 
-1. 在已有的 Supabase 项目中执行 `supabase/migrations/202612150001_multi_sport.sql`。原有球局默认为排球，所有报名保留。
-2. 用 `supabase/functions/parse-intent/index.ts` 更新 Edge Function，使大模型提示覆盖六种运动。沿用现有 Secrets 和鉴权配置。
+1. 在已有的 Supabase 项目中按顺序执行 `supabase/migrations/` 下所有迁移（`202612150001_multi_sport.sql`、`202612150003_*.sql`、`202612150004_multi_position_signup.sql`、`202612150005_court_type.sql`、`202612150006_game_host_controls.sql`）；或直接执行幂等的 `supabase/schema.sql` 更新 `join_game`。原有球局默认为排球，所有报名保留。
+2. 用 `supabase/functions/parse-intent/index.ts` 更新 Edge Function，使大模型提示覆盖六种运动、多位置报名与自定义场地数量。沿用现有 Secrets 和鉴权配置。
 3. 在 GitHub Pages 部署此版本。新运动的场地名称由创建者填写，排球仍使用原来的三个场地。
 
 ## 快速开始
@@ -125,7 +130,7 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 
 ## 测试与质量
 
-- 17 个测试：分队不变量、轮换结构、天气阈值、意图解析、方案 diff、首屏渲染；
+- 53 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 

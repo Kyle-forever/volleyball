@@ -89,11 +89,7 @@ function clampInt(value: number, min: number, max: number): number {
  * 本地兜底解析：没有配置 LLM 时也能把常见说法变成结构化草稿。
  * 它不追求覆盖所有表达，而是保证“断网也能演示”，并且结果可被用户逐项修改。
  */
-export function parseIntentLocal(
-  text: string,
-  now = new Date(),
-  currentSport: SportId = 'volleyball',
-): IntentResult {
+export function parseIntentLocal(text: string, now = new Date(), currentSport: SportId = 'volleyball'): IntentResult {
   const normalized = text.trim();
   const understood: string[] = [];
   const uncertainty: string[] = [];
@@ -117,11 +113,26 @@ export function parseIntentLocal(
     matched += 1;
   }
 
-  const courts = normalized.match(/([两三2-3])\s*(?:块|片|个)?\s*(?:场|场地)/);
+  const courts = normalized.match(/([1-6一两二三四五六])\s*(?:块|片|个)?\s*(?:场|场地)/);
   if (courts && courts[1]) {
-    const map: Record<string, number> = { 两: 2, 二: 2, 三: 3, '2': 2, '3': 3 };
+    const map: Record<string, number> = {
+      一: 1,
+      两: 2,
+      二: 2,
+      三: 3,
+      四: 4,
+      五: 5,
+      六: 6,
+      '1': 1,
+      '2': 2,
+      '3': 3,
+      '4': 4,
+      '5': 5,
+      '6': 6,
+    };
     const value = map[courts[1]] ?? 2;
-    patch.courtIds = (['west', 'middle', 'east'] as CourtId[]).slice(0, value);
+    patch.courtIds = (['west', 'middle', 'east'] as CourtId[]).slice(0, Math.min(value, 3));
+    patch.maxCourts = value;
     understood.push(`场地：同时开 ${value} 块`);
     matched += 1;
   }
@@ -181,6 +192,7 @@ export function parseIntentLocal(
   for (const [pattern, id] of courtNames) if (pattern.test(normalized)) picked.push(id);
   if (sport === 'volleyball' && picked.length > 0) {
     patch.courtIds = picked;
+    patch.maxCourts = Math.max(patch.maxCourts ?? 0, picked.length);
     understood.push(`场地：${picked.length} 块指定场地`);
   }
 

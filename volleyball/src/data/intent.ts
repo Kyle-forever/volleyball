@@ -11,7 +11,15 @@ interface RemoteIntent {
   confidence?: unknown;
 }
 
-const ALLOWED_KEYS = new Set(['title', 'startsAt', 'durationMin', 'courtIds', 'targetPlayers', 'skillMix']);
+const ALLOWED_KEYS = new Set([
+  'title',
+  'startsAt',
+  'durationMin',
+  'courtIds',
+  'maxCourts',
+  'targetPlayers',
+  'skillMix',
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -43,6 +51,9 @@ function sanitizePatch(raw: unknown, now: Date, minimum: number): Partial<Draft>
       ].slice(0, 3);
       if (ids.length > 0) patch.courtIds = ids;
     }
+    if (key === 'maxCourts' && typeof value === 'number' && Number.isFinite(value)) {
+      patch.maxCourts = Math.min(6, Math.max(1, Math.round(value)));
+    }
     if (key === 'skillMix' && isRecord(value)) {
       const mix = {
         newbie: Math.min(36, Math.max(0, Number(value.newbie ?? 0))),
@@ -56,9 +67,7 @@ function sanitizePatch(raw: unknown, now: Date, minimum: number): Partial<Draft>
 }
 
 function toStringList(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string').slice(0, 8)
-    : [];
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, 8) : [];
 }
 
 /**
@@ -102,12 +111,10 @@ export async function parseIntent(
     const payload = (await response.json()) as RemoteIntent;
     const patch = sanitizePatch(payload.patch ?? payload, now, minPlayers(sport, local.patch.racketFormat));
     if (Object.keys(patch).length === 0) throw new Error('意图服务没有返回可用字段');
-    const confidence =
-      typeof payload.confidence === 'number' ? Math.min(1, Math.max(0, payload.confidence)) : 0.7;
+    const confidence = typeof payload.confidence === 'number' ? Math.min(1, Math.max(0, payload.confidence)) : 0.7;
     return {
       patch: { ...local.patch, ...patch },
-      understood:
-        toStringList(payload.understood).length > 0 ? toStringList(payload.understood) : local.understood,
+      understood: toStringList(payload.understood).length > 0 ? toStringList(payload.understood) : local.understood,
       uncertainty: toStringList(payload.uncertainty),
       confidence,
       source: 'llm',

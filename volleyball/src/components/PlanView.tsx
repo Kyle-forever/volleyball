@@ -1,7 +1,8 @@
 import type { PlanChange } from '../domain/diff';
+import { distanceToCourt, formatDistance, nearestCourt, type Coords } from '../domain/geo';
 import { describeTeamRoles, rotationTimeLabel } from '../domain/plan';
 import { SPORTS, isRacketSport, sportCourtLabel } from '../domain/sports';
-import { POSITION_LABELS, type Draft, type Plan } from '../domain/types';
+import { COURTS, POSITION_LABELS, type CourtId, type Draft, type Plan } from '../domain/types';
 import { type WeatherAssessment, verdictLabel } from '../domain/weather';
 
 interface PlanViewProps {
@@ -13,6 +14,10 @@ interface PlanViewProps {
   publishing: boolean;
   onAcceptChanges: () => void;
   onPublish: () => void;
+  onVenueChange: (court: CourtId) => void;
+  coords: Coords | null;
+  locating: boolean;
+  onPickNearestVenue: () => void;
 }
 
 function toneOf(verdict: WeatherAssessment['verdict']): string {
@@ -30,8 +35,14 @@ export function PlanView({
   publishing,
   onAcceptChanges,
   onPublish,
+  onVenueChange,
+  coords,
+  locating,
+  onPickNearestVenue,
 }: PlanViewProps) {
   const sport = draft.sport ?? 'volleyball';
+  const primaryCourt = draft.courtIds[0] ?? 'west';
+  const nearest = coords ? nearestCourt(coords) : null;
   const players = plan.teams.reduce((acc, team) => acc + team.players.length, 0);
   const filledPrefs = Math.min(
     players,
@@ -183,6 +194,30 @@ export function PlanView({
       )}
 
       <div className="plan-actions">
+        <div className="venue-pick">
+          <span className="venue-label">发布球场（球友到场地点）</span>
+          <div className="courts" role="group" aria-label="发布球场">
+            {COURTS.map((court) => (
+              <button
+                type="button"
+                key={court.id}
+                className={`court-toggle ${primaryCourt === court.id ? 'on' : ''}`}
+                aria-pressed={primaryCourt === court.id}
+                onClick={() => onVenueChange(court.id)}
+              >
+                {sportCourtLabel(sport, court.id)}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="btn" disabled={locating} onClick={onPickNearestVenue}>
+            {locating ? '定位中…' : '⌖ 位置选最近球场'}
+          </button>
+          {coords && nearest && (
+            <span className="venue-hint">
+              最近：{sportCourtLabel(sport, nearest)}（{formatDistance(distanceToCourt(nearest, coords))}）
+            </span>
+          )}
+        </div>
         <button type="button" className="btn primary" disabled={publishing} onClick={onPublish}>
           {publishing ? '发布中…' : published ? '球局已发布 · 再发一场' : '确认并发布球局'}
         </button>

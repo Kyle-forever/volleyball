@@ -43,12 +43,15 @@ export type CourtId = 'west' | 'middle' | 'east';
 export interface CourtMeta {
   id: CourtId;
   label: string;
+  /** 校园球场大致坐标，用于按距离推荐到场球场 */
+  lat: number;
+  lng: number;
 }
 
 export const COURTS: readonly CourtMeta[] = [
-  { id: 'west', label: '西侧球场' },
-  { id: 'middle', label: '中间球场' },
-  { id: 'east', label: '东侧球场' },
+  { id: 'west', label: '西侧球场', lat: 40.1606, lng: 116.286 },
+  { id: 'middle', label: '中间球场', lat: 40.1601, lng: 116.29 },
+  { id: 'east', label: '东侧球场', lat: 40.1596, lng: 116.294 },
 ] as const;
 
 export const COURT_LABELS: Record<CourtId, string> = {
@@ -56,6 +59,14 @@ export const COURT_LABELS: Record<CourtId, string> = {
   middle: '中间球场',
   east: '东侧球场',
 };
+
+/** 人数超过已命名场地时，多出来的场地用虚拟槽位表示。 */
+export type CourtSlotId = CourtId | `slot-${number}`;
+
+export function courtSlotLabel(id: CourtSlotId): string {
+  if (id.startsWith('slot-')) return `第 ${id.slice('slot-'.length)} 场地`;
+  return COURT_LABELS[id as CourtId] ?? id;
+}
 
 export type PositionPrefs = Record<PositionId, number>;
 
@@ -98,7 +109,7 @@ export interface TeamAssignment {
 }
 
 export interface RotationMatch {
-  courtId: CourtId;
+  courtId: CourtSlotId;
   home: string;
   away: string;
 }

@@ -66,10 +66,7 @@ export default function GameDetails({
       player.positions?.length ? player.positions : player.position ? [player.position] : [],
     ),
     indoor: game.indoor ?? false,
-    weather: assessWeather(
-      forecast ? sliceWindow(forecast, game.startsAt, game.durationMin ?? 120) : null,
-      sport,
-    ),
+    weather: assessWeather(forecast ? sliceWindow(forecast, game.startsAt, game.durationMin ?? 120) : null, sport),
   });
   const date = new Date(game.startsAt);
   const dateLabel = Number.isNaN(date.getTime())
@@ -135,9 +132,7 @@ export default function GameDetails({
                       checked={positions.includes(id)}
                       onChange={(event) =>
                         setPositions(
-                          event.target.checked
-                            ? [...positions, id]
-                            : positions.filter((position) => position !== id),
+                          event.target.checked ? [...positions, id] : positions.filter((position) => position !== id),
                         )
                       }
                     />

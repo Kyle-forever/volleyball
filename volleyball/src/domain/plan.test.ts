@@ -73,19 +73,25 @@ describe('组局方案求解', () => {
     ['tennis', 4, 'doubles', 2],
     ['badminton', 8, 'doubles', 2],
   ] as const)('按 %s 的人数与打法分队，并遵守单场地容量', (sport, targetPlayers, racketFormat, size) => {
-    const draft = makeDraft({ sport, targetPlayers, racketFormat, courtIds: ['west'] });
+    const draft = makeDraft({ sport, targetPlayers, racketFormat, courtIds: ['west'], maxCourts: 1 });
     const plan = buildPlan({ draft, players: synthesizePlayers(draft) });
     expect(plan.teams.every((team) => team.players.length === size)).toBe(true);
+    expect(plan.rotation.every((round) => round.matches.length === 1 && round.matches[0]?.courtId === 'west')).toBe(
+      true,
+    );
     expect(
-      plan.rotation.every((round) => round.matches.length === 1 && round.matches[0]?.courtId === 'west'),
-    ).toBe(true);
-    expect(
-      new Set(plan.rotation.flatMap((round) => round.matches.flatMap((match) => [match.home, match.away])))
-        .size,
+      new Set(plan.rotation.flatMap((round) => round.matches.flatMap((match) => [match.home, match.away]))).size,
     ).toBe(plan.teams.length);
-    expect(
-      new Date(plan.rotation.at(-1)!.endISO).getTime() - new Date(draft.startsAt).getTime(),
-    ).toBeLessThanOrEqual(draft.durationMin * 60_000);
+    expect(new Date(plan.rotation.at(-1)!.endISO).getTime() - new Date(draft.startsAt).getTime()).toBeLessThanOrEqual(
+      draft.durationMin * 60_000,
+    );
+  });
+
+  it('自定义最多场地数量超过命名场地时使用虚拟槽位', () => {
+    const draft = makeDraft({ targetPlayers: 32, maxCourts: 4 });
+    const plan = buildPlan({ draft, players: synthesizePlayers(draft) });
+    expect(plan.format.courts).toBe(4);
+    expect(plan.rotation.some((round) => round.matches.some((match) => match.courtId.startsWith('slot-')))).toBe(true);
   });
 
   it('真实报名优先于预估球员，人数不足时补齐', () => {
