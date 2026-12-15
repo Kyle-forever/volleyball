@@ -3,8 +3,8 @@
  * 说明：Supabase 的 publishable/anon key 本来就是给浏览器用的，安全性由 RLS 保证；
  * 真正的服务端密钥（LLM key、service_role）只放在 Edge Function 的环境变量里。
  */
-const DEFAULT_SUPABASE_URL = 'https://izxmfbwigzxqwcftlfhj.supabase.co';
-const DEFAULT_SUPABASE_KEY = 'sb_publishable_c4Y9JuD7PsfMZFW8MXLugg_PmbJ6ZiS';
+const DEFAULT_SUPABASE_URL = 'https://kklavzpfjbeobzgwfcgp.supabase.co';
+const DEFAULT_SUPABASE_KEY = 'sb_publishable__gcLhDdwt9jNvGbC6WLTSQ_qOTcPnRO';
 
 export const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? DEFAULT_SUPABASE_URL).trim();
 export const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? DEFAULT_SUPABASE_KEY).trim();
