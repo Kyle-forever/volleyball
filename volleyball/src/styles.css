@@ -2549,3 +2549,321 @@ textarea:focus-visible {
     align-items: flex-start;
   }
 }
+
+/* 顶栏里的运动子页面导航 */
+.brand-button {
+  display: inline-block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.brand-button:hover {
+  opacity: 0.78;
+}
+
+.current-sport {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.current-sport__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #28352d0d;
+}
+
+.switch-sport {
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+
+/* 运动母页面：先选运动，再进入对应子页面 */
+.landing {
+  position: relative;
+  isolation: isolate;
+  padding: 56px 0 34px;
+}
+
+.landing::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -150px;
+  left: 50%;
+  width: min(680px, 88vw);
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 61.4%, #c4d28d38 61.6% 62.2%, transparent 62.4%),
+    radial-gradient(circle, #dce3d499 0%, transparent 67%);
+  pointer-events: none;
+}
+
+.landing__head {
+  max-width: 720px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.landing__eyebrow {
+  color: #8a5a43;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.landing__head h1 {
+  margin: 18px 0 16px;
+  font-size: clamp(42px, 7vw, 78px);
+  line-height: 1.02;
+  letter-spacing: -3.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.landing__head p {
+  max-width: 520px;
+  margin: 0 auto;
+  color: #526055;
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.sport-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 42px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sport-grid li {
+  display: flex;
+}
+
+.sport-card {
+  --sport-color: #f2c14e;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 168px;
+  padding: 20px 22px 18px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 1px 0 #ffffff80 inset;
+  transition:
+    transform 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.sport-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--sport-color);
+}
+
+.sport-card::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -64px;
+  right: -48px;
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  background: var(--sport-color);
+  filter: blur(44px);
+  opacity: 0.16;
+  transition: opacity 0.22s ease;
+  pointer-events: none;
+}
+
+.sport-card:hover {
+  transform: translateY(-5px);
+  border-color: color-mix(in srgb, var(--sport-color) 55%, var(--line));
+  box-shadow: 0 18px 38px -22px #28352d40;
+  box-shadow: 0 18px 38px -22px color-mix(in srgb, var(--sport-color) 65%, #28352d);
+}
+
+.sport-card:hover::after {
+  opacity: 0.3;
+}
+
+.sport-card:active {
+  transform: translateY(-2px) scale(0.995);
+}
+
+.sport-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.sport-card__dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--sport-color);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--sport-color) 20%, transparent);
+}
+
+.sport-card__num {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.sport-card__name {
+  margin-top: 18px;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -1.2px;
+}
+
+.sport-card__tagline {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sport-card__go {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 16px;
+  color: var(--lime-ink);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.sport-card__go b {
+  font-weight: 700;
+  transition: transform 0.22s ease;
+}
+
+.sport-card:hover .sport-card__go b {
+  transform: translateX(4px);
+}
+
+.landing__hint {
+  margin: 26px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .landing {
+    padding: 42px 0 24px;
+  }
+
+  .sport-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 32px;
+  }
+
+  .sport-card {
+    min-height: 152px;
+  }
+}
+
+@media (max-width: 640px) {
+  .top > div:first-child {
+    min-width: 0;
+  }
+
+  .location {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .topright {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .current-sport {
+    display: none;
+  }
+
+  .switch-sport {
+    padding: 7px 9px;
+  }
+
+  .topright .btn {
+    padding: 7px 9px;
+    font-size: 12px;
+  }
+
+  .landing {
+    padding: 30px 0 14px;
+  }
+
+  .landing__head h1 {
+    margin: 14px 0 12px;
+    font-size: clamp(36px, 11.5vw, 48px);
+    letter-spacing: -2.4px;
+  }
+
+  .landing__head p {
+    padding: 0 4px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+
+  .sport-grid {
+    gap: 10px;
+    margin-top: 26px;
+  }
+
+  .sport-card {
+    min-height: 138px;
+    padding: 16px 14px 14px;
+  }
+
+  .sport-card__name {
+    margin-top: 14px;
+    font-size: 23px;
+    letter-spacing: -1px;
+  }
+
+  .sport-card__tagline {
+    font-size: 12px;
+  }
+
+  .landing__hint {
+    margin-top: 18px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+}
