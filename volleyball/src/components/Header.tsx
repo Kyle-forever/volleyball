@@ -56,7 +56,13 @@ export function Header({ user, mode, sport, onAuth, onSignOut, onProfile, onSwit
           aria-label={user ? '打开个人中心' : '登录账号'}
           onClick={onProfile}
         >
-          {user ? user.name.slice(0, 1) : 'K'}
+          {user?.avatarUrl ? (
+            <img className="avatar-img" src={user.avatarUrl} alt="" />
+          ) : user ? (
+            user.name.slice(0, 1)
+          ) : (
+            'K'
+          )}
         </button>
       </div>
     </header>

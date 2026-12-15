@@ -30,11 +30,11 @@
 | 场地选择与筛选 | 发布时选择到场球场，找球局时按球场筛选，可叠加“还有空位”                    | `src/components/PlanView.tsx`、`src/components/GameList.tsx`                  |
 | GPS 距离       | 浏览器定位计算到各球场距离，按距离推荐/排序；失败自动回退手动选择           | `src/data/geolocation.ts`、`src/domain/geo.ts`、`src/components/GameList.tsx` |
 | 自定义场地数量 | 草稿与发布支持设置最多同时开 1—6 块场地，超出命名球场的部分按虚拟槽位排轮换 | `src/domain/draft.ts`、`src/domain/plan.ts`、`src/components/Planner.tsx`     |
-| 个人中心       | 从“我的”或右上角头像进入，查看我发起/我报名的球局统计与列表，编辑昵称、水平和位置偏好 | `src/components/ProfileCenter.tsx`、`src/domain/profile.ts`、`src/data/games.ts` |
+| 个人中心       | 从“我的”或右上角头像进入，查看我发起/我报名的球局统计与列表，编辑昵称、水平和位置偏好，上传头像与背景图 | `src/components/ProfileCenter.tsx`、`src/domain/profile.ts`、`src/data/games.ts` |
 
 ## 多运动版上线
 
-1. 在已有的 Supabase 项目中按顺序执行 `supabase/migrations/` 下所有迁移（`202612150001_multi_sport.sql`、`202612150003_*.sql`、`202612150004_multi_position_signup.sql`、`202612150005_court_type.sql`、`202612150006_game_host_controls.sql`、`202612150007_username_login.sql`）；或直接执行幂等的 `supabase/schema.sql` 更新 `join_game`。原有球局默认为排球，所有报名保留。
+1. 在已有的 Supabase 项目中按顺序执行 `supabase/migrations/` 下所有迁移（`202612150001_multi_sport.sql`、`202612150003_*.sql`、`202612150004_multi_position_signup.sql`、`202612150005_court_type.sql`、`202612150006_game_host_controls.sql`、`202612150007_username_login.sql`、`202612150008_*.sql`、`202612150009_profile_images.sql`）；或在全新项目中执行幂等的 `supabase/schema.sql` 与迁移，或直接执行 `supabase/setup.sql`。原有球局默认为排球，所有报名保留。
 2. 用 `supabase/functions/parse-intent/index.ts` 更新 Edge Function，使大模型提示覆盖六种运动、多位置报名与自定义场地数量。沿用现有 Secrets 和鉴权配置。
 3. 在 GitHub Pages 部署此版本。新运动的场地名称由创建者填写，排球仍使用原来的三个场地。
 
@@ -43,6 +43,12 @@
 - 注册和登录改为「账户名 + 密码」；账户名为 3—20 位字母、数字或下划线，不区分大小写且不能重复。
 - Supabase Auth 内部仍使用邮箱字段：前端把账户名映射为 `<账户名>@kyle-forever.github.io` 的隐藏邮箱，因此即使尚未执行迁移 0007，`auth.users` 的邮箱唯一性也能保证账户名不重复。
 - 迁移 0007 额外在 `profiles.username` 上建立唯一索引并同步注册信息，用于注册前查重；旧版本用邮箱注册的账号仍可在登录框输入原邮箱和密码登录。
+
+### 头像与背景图说明
+
+- 在个人中心「个人资料」中可上传头像和背景图；头像显示在顶部导航和个人中心，背景图显示在个人中心顶部。
+- 上传前在浏览器本地居中裁剪（头像 1:1、背景 8:3）并压缩为 JPEG，云端存入 Supabase Storage 的 `profile-images` 公共桶，`profiles.avatar_url` / `profiles.cover_url` 保存公开地址；本地演示模式保存在浏览器 localStorage。
+- 迁移 `202612150009_profile_images.sql` 会创建存储桶和“本人目录可写、所有人可读”的 Storage 策略。若上传提示存储桶不存在，请先在 Supabase SQL Editor 执行该迁移。
 
 ### 本地动作复盘说明
 
@@ -138,14 +144,14 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 
 `supabase/schema.sql`：
 
-- `profiles`：昵称、位置偏好、水平；
+- `profiles`：昵称、位置偏好、水平、头像地址、背景图地址；
 - `games`：标题、开始时间、场地、人数上限、状态；
 - `registrations`：报名关系，主键 `(game_id, player_id)`；
 - `join_game()`：`select ... for update` 锁行，保证并发报名不超员。
 
 ## 测试与质量
 
-- 80 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、首屏渲染；
+- 84 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 

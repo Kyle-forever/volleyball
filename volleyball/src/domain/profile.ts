@@ -60,3 +60,12 @@ export function validateNickname(raw: string): string | null {
   if ([...nickname].length > 24) return '昵称最多 24 个字符';
   return null;
 }
+
+/** 只接受头像/背景图的常见来源，避免把 script:、javascript: 等地址写入资料。 */
+export function normalizeProfileMediaUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const value = raw.trim();
+  if (!value) return null;
+  if (/^https?:\/\//i.test(value) || /^data:image\//i.test(value)) return value;
+  return null;
+}

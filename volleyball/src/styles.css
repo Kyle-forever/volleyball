@@ -95,6 +95,14 @@ textarea {
   display: grid;
   place-items: center;
   font-weight: 700;
+  overflow: hidden;
+}
+
+.avatar-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
 }
 
 /* 当前运动页顶部：只保留紧凑的场地/天气上下文，不再占用大块首屏做营销文案 */
@@ -2995,10 +3003,38 @@ textarea:focus-visible {
 }
 
 .profile-head {
+  position: relative;
+  display: block;
+}
+
+.profile-banner {
+  height: 170px;
+  margin: -24px -24px 0;
+  padding: 12px 16px;
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
+  align-items: flex-end;
+  justify-content: flex-end;
+  border-radius: 14px 14px 0 0;
+  background: linear-gradient(135deg, #35473d, #6b8054);
+  background-position: center;
+  background-size: cover;
+  overflow: hidden;
+}
+
+.profile-banner.has-image {
+  background-color: #35473d;
+}
+
+.profile-banner span {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #0b1510a8;
+  color: #fffdf8cc;
+  font-size: 11px;
+}
+
+.profile-banner + .profile-identity {
+  margin-top: -30px;
 }
 
 .profile-identity {
@@ -3006,11 +3042,18 @@ textarea:focus-visible {
   align-items: center;
   gap: 14px;
   min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.profile-identity-text {
+  flex: 1;
+  min-width: 0;
 }
 
 .profile-avatar {
-  width: 62px;
-  height: 62px;
+  width: 72px;
+  height: 72px;
   flex: none;
   display: grid;
   place-items: center;
@@ -3019,7 +3062,16 @@ textarea:focus-visible {
   color: #f4f1e8;
   font-size: 26px;
   font-weight: 800;
-  box-shadow: inset 0 0 0 4px #ffffff14;
+  border: 4px solid var(--panel);
+  overflow: hidden;
+  box-shadow: 0 4px 14px #08100d26;
+}
+
+.profile-avatar img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
 }
 
 .profile-kicker {
@@ -3045,12 +3097,16 @@ textarea:focus-visible {
 }
 
 .profile-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
   width: 34px;
   height: 34px;
   flex: none;
   border: 1px solid var(--line);
   border-radius: 50%;
-  background: transparent;
+  background: #fffdf8e6;
   color: var(--muted);
   font-size: 15px;
 }
@@ -3232,6 +3288,93 @@ textarea:focus-visible {
   color: var(--ink);
 }
 
+.profile-media-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.profile-media {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.profile-media__preview {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--court);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.profile-media__preview--cover {
+  width: 128px;
+  height: 64px;
+  border-radius: 8px;
+}
+
+.profile-media__preview img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.profile-media__body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.profile-media__body strong {
+  font-size: 13px;
+}
+
+.profile-media__body small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.profile-media__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.profile-media__actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.profile-media__label {
+  cursor: pointer;
+}
+
+.profile-media__label input {
+  display: none;
+}
+
+.profile-media__label:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .profile-skill,
 .profile-positions {
   display: flex;
@@ -3302,6 +3445,36 @@ textarea:focus-visible {
   .profile-center {
     padding: 18px;
     border-radius: 12px;
+  }
+
+  .profile-banner {
+    height: 132px;
+    margin: -18px -18px 0;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .profile-banner + .profile-identity {
+    margin-top: -26px;
+  }
+
+  .profile-avatar {
+    width: 60px;
+    height: 60px;
+    font-size: 22px;
+  }
+
+  .profile-close {
+    top: 10px;
+    right: 10px;
+  }
+
+  .profile-media {
+    align-items: flex-start;
+  }
+
+  .profile-media__preview--cover {
+    width: 96px;
+    height: 58px;
   }
 
   .profile-stats {

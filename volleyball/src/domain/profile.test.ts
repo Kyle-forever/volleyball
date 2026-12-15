@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   myGameRole,
+  normalizeProfileMediaUrl,
   normalizeProfilePositions,
   normalizeProfileSkill,
   partitionMyGames,
@@ -49,5 +50,12 @@ describe('个人资料规范化', () => {
     expect(validateNickname('')).toBe('昵称不能为空');
     expect(validateNickname('一二三四五六七八九十一二三四五六七八九十一二三四五')).toBe('昵称最多 24 个字符');
     expect(validateNickname('球友')).toBeNull();
+  });
+
+  it('只接受 http(s) 或图片 data URL 作为头像/背景图', () => {
+    expect(normalizeProfileMediaUrl(' https://example.com/a.jpg ')).toBe('https://example.com/a.jpg');
+    expect(normalizeProfileMediaUrl('data:image/jpeg;base64,abc')).toBe('data:image/jpeg;base64,abc');
+    expect(normalizeProfileMediaUrl('javascript:alert(1)')).toBeNull();
+    expect(normalizeProfileMediaUrl('')).toBeNull();
   });
 });

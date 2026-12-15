@@ -12,6 +12,7 @@ import { WeatherCard } from './components/WeatherCard';
 import {
   createGame,
   dataMode,
+  getProfile,
   getSessionUser,
   joinGame,
   leaveGame,
@@ -109,8 +110,33 @@ export default function App() {
   }, [loadGames]);
 
   useEffect(() => {
-    void getSessionUser().then(setUser);
-    return onAuthChange(setUser);
+    let cancelled = false;
+    const applyUser = (next: SessionUser | null) => {
+      if (cancelled) return;
+      setUser(next);
+      if (!next) return;
+      void getProfile(next)
+        .then((profile) => {
+          if (cancelled) return;
+          setUser((current) =>
+            current && current.id === next.id
+              ? {
+                  ...current,
+                  name: profile.nickname || current.name,
+                  avatarUrl: profile.avatarUrl,
+                  coverUrl: profile.coverUrl,
+                }
+              : current,
+          );
+        })
+        .catch(() => undefined);
+    };
+    void getSessionUser().then(applyUser);
+    const unsubscribe = onAuthChange(applyUser);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -479,6 +505,19 @@ export default function App() {
       else await signIn(username, password);
       const next = await getSessionUser();
       setUser(next);
+      if (next) {
+        try {
+          const profile = await getProfile(next);
+          setUser({
+            ...next,
+            name: profile.nickname || next.name,
+            avatarUrl: profile.avatarUrl,
+            coverUrl: profile.coverUrl,
+          });
+        } catch {
+          /* 资料增强失败不阻断登录 */
+        }
+      }
       notify(authMode === 'signup' ? '注册并登录成功' : '登录成功');
     },
     [notify],

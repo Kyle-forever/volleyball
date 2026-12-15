@@ -12,7 +12,12 @@ import {
 } from '../domain/types';
 import { CLOUD_ENABLED, SUPABASE_KEY, SUPABASE_URL } from './config';
 import { friendlyJoinError } from './errors';
-import { normalizeProfilePositions, normalizeProfileSkill, validateNickname } from '../domain/profile';
+import {
+  normalizeProfileMediaUrl,
+  normalizeProfilePositions,
+  normalizeProfileSkill,
+  validateNickname,
+} from '../domain/profile';
 import { isEmailIdentifier, normalizeUsername, usernameFromEmail, usernameToEmail } from '../domain/account';
 
 export const supabase: SupabaseClient | null = CLOUD_ENABLED ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
@@ -47,6 +52,8 @@ export interface SessionUser {
   id: string;
   username: string;
   name: string;
+  avatarUrl?: string | null;
+  coverUrl?: string | null;
 }
 
 export interface UserProfile {
@@ -55,6 +62,8 @@ export interface UserProfile {
   nickname: string;
   preferredPositions: PositionId[];
   skillLevel: SkillLevel;
+  avatarUrl: string | null;
+  coverUrl: string | null;
 }
 
 interface RawRegistration {
@@ -292,6 +301,8 @@ interface RawProfile {
   nickname: string | null;
   preferred_positions: unknown;
   skill_level: string | null;
+  avatar_url?: string | null;
+  cover_url?: string | null;
 }
 
 function mapProfile(raw: RawProfile, fallback?: SessionUser | null): UserProfile {
@@ -302,6 +313,12 @@ function mapProfile(raw: RawProfile, fallback?: SessionUser | null): UserProfile
     nickname: raw.nickname?.trim() || fallback?.name || username,
     preferredPositions: normalizeProfilePositions(raw.preferred_positions),
     skillLevel: normalizeProfileSkill(raw.skill_level),
+    avatarUrl:
+      raw.avatar_url !== undefined
+        ? normalizeProfileMediaUrl(raw.avatar_url)
+        : normalizeProfileMediaUrl(fallback?.avatarUrl),
+    coverUrl:
+      raw.cover_url !== undefined ? normalizeProfileMediaUrl(raw.cover_url) : normalizeProfileMediaUrl(fallback?.coverUrl),
   };
 }
 
@@ -312,6 +329,8 @@ function emptyProfile(user: SessionUser): UserProfile {
     nickname: user.name,
     preferredPositions: [],
     skillLevel: 'casual',
+    avatarUrl: normalizeProfileMediaUrl(user.avatarUrl),
+    coverUrl: normalizeProfileMediaUrl(user.coverUrl),
   };
 }
 
@@ -327,6 +346,8 @@ export async function getProfile(user: SessionUser): Promise<UserProfile> {
           nickname: stored.nickname || user.name,
           preferredPositions: normalizeProfilePositions(stored.preferredPositions),
           skillLevel: normalizeProfileSkill(stored.skillLevel),
+          avatarUrl: normalizeProfileMediaUrl(stored.avatarUrl),
+          coverUrl: normalizeProfileMediaUrl(stored.coverUrl),
         };
       }
     } catch {
@@ -337,7 +358,7 @@ export async function getProfile(user: SessionUser): Promise<UserProfile> {
   if (!supabase) return emptyProfile(user);
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, username, nickname, preferred_positions, skill_level')
+    .select('*')
     .eq('id', user.id)
     .maybeSingle();
   if (error) throw new Error('个人资料加载失败：' + error.message);
@@ -357,14 +378,32 @@ export async function updateProfile(user: SessionUser, patch: ProfileUpdate): Pr
   if (issue) throw new Error(issue);
   const preferredPositions = normalizeProfilePositions(patch.preferredPositions);
   const skillLevel = normalizeProfileSkill(patch.skillLevel);
-  const profile: UserProfile = { id: user.id, username: user.username, nickname, preferredPositions, skillLevel };
   if (isLocalMode()) {
+    const existing = await getProfile(user);
+    const profile: UserProfile = {
+      id: user.id,
+      username: user.username,
+      nickname,
+      preferredPositions,
+      skillLevel,
+      avatarUrl: existing.avatarUrl,
+      coverUrl: existing.coverUrl,
+    };
     try {
       localStorage.setItem(DEMO_PROFILE_KEY, JSON.stringify(profile));
       const raw = localStorage.getItem('yqj-demo-user');
       if (raw) {
         const stored = JSON.parse(raw) as Record<string, unknown>;
-        localStorage.setItem('yqj-demo-user', JSON.stringify({ ...stored, name: nickname }));
+        localStorage.setItem(
+          'yqj-demo-user',
+          JSON.stringify({
+            ...stored,
+            name: nickname,
+            username: profile.username,
+            avatarUrl: profile.avatarUrl,
+            coverUrl: profile.coverUrl,
+          }),
+        );
       }
     } catch {
       /* 本地存储不可用时只影响刷新后的记忆 */
@@ -378,12 +417,61 @@ export async function updateProfile(user: SessionUser, patch: ProfileUpdate): Pr
     .from('profiles')
     .update({ nickname, preferred_positions: preferredPositions, skill_level: skillLevel })
     .eq('id', user.id)
-    .select('id, username, nickname, preferred_positions, skill_level')
+    .select('*')
     .single();
   if (error || !data) throw new Error('资料保存失败：' + (error?.message ?? '请稍后重试'));
   const { error: authError } = await supabase.auth.updateUser({ data: { nickname } });
   if (authError) throw new Error('资料已保存，但登录昵称同步失败：' + authError.message);
   return mapProfile(data as RawProfile, { ...user, name: nickname });
+}
+
+export interface ProfileImageUpdate {
+  avatarUrl?: string | null;
+  coverUrl?: string | null;
+}
+
+/** 单独更新头像/背景图，不触碰表单里尚未保存的昵称和位置偏好。 */
+export async function updateProfileImages(user: SessionUser, patch: ProfileImageUpdate): Promise<UserProfile> {
+  const avatarUrl = patch.avatarUrl === undefined ? undefined : normalizeProfileMediaUrl(patch.avatarUrl);
+  const coverUrl = patch.coverUrl === undefined ? undefined : normalizeProfileMediaUrl(patch.coverUrl);
+  if (isLocalMode()) {
+    const existing = await getProfile(user);
+    const profile: UserProfile = {
+      ...existing,
+      avatarUrl: avatarUrl !== undefined ? avatarUrl : existing.avatarUrl,
+      coverUrl: coverUrl !== undefined ? coverUrl : existing.coverUrl,
+    };
+    try {
+      localStorage.setItem(DEMO_PROFILE_KEY, JSON.stringify(profile));
+      const raw = localStorage.getItem('yqj-demo-user');
+      if (raw) {
+        const stored = JSON.parse(raw) as Record<string, unknown>;
+        localStorage.setItem(
+          'yqj-demo-user',
+          JSON.stringify({
+            ...stored,
+            name: profile.nickname,
+            username: profile.username,
+            avatarUrl: profile.avatarUrl,
+            coverUrl: profile.coverUrl,
+          }),
+        );
+      }
+    } catch {
+      /* 本地存储不可用时只影响刷新后的记忆 */
+    }
+    return profile;
+  }
+  if (!supabase) throw new Error('云端未配置');
+  const fields: { avatar_url?: string | null; cover_url?: string | null } = {};
+  if (avatarUrl !== undefined) fields.avatar_url = avatarUrl;
+  if (coverUrl !== undefined) fields.cover_url = coverUrl;
+  if (Object.keys(fields).length === 0) return getProfile(user);
+  const { data: authData } = await supabase.auth.getUser();
+  if (authData.user) await ensureProfile(authData.user);
+  const { data, error } = await supabase.from('profiles').update(fields).eq('id', user.id).select('*').single();
+  if (error || !data) throw new Error('图片保存失败：' + (error?.message ?? '请稍后重试'));
+  return mapProfile(data as RawProfile, user);
 }
 
 export async function createGame(draft: Draft, hostName?: string): Promise<string> {
@@ -500,6 +588,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       id: stored.id ?? 'demo-user',
       username: stored.username ?? (stored.email ? usernameFromEmail(stored.email) : '我'),
       name: stored.name ?? '我',
+      avatarUrl: normalizeProfileMediaUrl(stored.avatarUrl),
+      coverUrl: normalizeProfileMediaUrl(stored.coverUrl),
     };
   }
   if (!supabase) return null;

@@ -5,6 +5,8 @@ create extension if not exists pgcrypto;
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   username text,
+  avatar_url text,
+  cover_url text,
   nickname text not null default '球友',
   preferred_positions text[] not null default '{}',
   skill_level text not null default '随和打',
@@ -13,6 +15,8 @@ create table if not exists public.profiles (
 );
 
 alter table public.profiles add column if not exists username text;
+alter table public.profiles add column if not exists avatar_url text;
+alter table public.profiles add column if not exists cover_url text;
 
 create table if not exists public.games (
   id uuid primary key default gen_random_uuid(),
@@ -148,3 +152,50 @@ revoke all on function public.join_game(uuid, text) from public, anon;
 revoke all on function public.leave_game(uuid) from public, anon;
 grant execute on function public.join_game(uuid, text) to authenticated;
 grant execute on function public.leave_game(uuid) to authenticated;
+
+-- 头像/背景图：Storage 公共桶与本人目录写权限（与迁移 0009 保持一致）。
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'profile-images',
+  'profile-images',
+  true,
+  10485760,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "profile images public read" on storage.objects;
+drop policy if exists "profile images own upload" on storage.objects;
+drop policy if exists "profile images own update" on storage.objects;
+drop policy if exists "profile images own delete" on storage.objects;
+
+create policy "profile images public read" on storage.objects
+  for select using (bucket_id = 'profile-images');
+
+create policy "profile images own upload" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'profile-images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+create policy "profile images own update" on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'profile-images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  )
+  with check (
+    bucket_id = 'profile-images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+create policy "profile images own delete" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'profile-images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );

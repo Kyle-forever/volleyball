@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { formatDayTime } from '../domain/draft';
+import type { ProfileImageKind } from '../domain/image';
 import { myGameRole, partitionMyGames, validateNickname, type MyGameRole } from '../domain/profile';
 import { SPORTS } from '../domain/sports';
 import {
@@ -10,7 +11,16 @@ import {
   type PositionId,
   type SkillLevel,
 } from '../domain/types';
-import { getProfile, updateProfile, type DataMode, type Game, type SessionUser, type UserProfile } from '../data/games';
+import {
+  getProfile,
+  updateProfile,
+  updateProfileImages,
+  type DataMode,
+  type Game,
+  type SessionUser,
+  type UserProfile,
+} from '../data/games';
+import { prepareProfileImage, removeProfileImage, uploadProfileImage } from '../data/profileImages';
 import { sportArtUrl } from './SportLanding';
 
 interface ProfileCenterProps {
@@ -54,6 +64,9 @@ export function ProfileCenter({
   const [nickname, setNickname] = useState(user.name);
   const [positions, setPositions] = useState<PositionId[]>([]);
   const [skillLevel, setSkillLevel] = useState<SkillLevel>('casual');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(user.avatarUrl ?? null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(user.coverUrl ?? null);
+  const [imageUploading, setImageUploading] = useState<ProfileImageKind | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -73,6 +86,8 @@ export function ProfileCenter({
         setNickname(next.nickname);
         setPositions(next.preferredPositions);
         setSkillLevel(next.skillLevel);
+        setAvatarUrl(next.avatarUrl);
+        setCoverUrl(next.coverUrl);
       })
       .catch((cause) => {
         if (cancelled) return;
@@ -117,12 +132,65 @@ export function ProfileCenter({
       setNickname(next.nickname);
       setPositions(next.preferredPositions);
       setSkillLevel(next.skillLevel);
+      setAvatarUrl(next.avatarUrl);
+      setCoverUrl(next.coverUrl);
       setMessage('资料已保存');
-      onProfileSaved({ ...user, name: next.nickname });
+      onProfileSaved({ ...user, name: next.nickname, avatarUrl: next.avatarUrl, coverUrl: next.coverUrl });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '资料保存失败，请稍后重试');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleImageUpload(kind: ProfileImageKind, file: File) {
+    setImageUploading(kind);
+    setError('');
+    setMessage('');
+    try {
+      const prepared = await prepareProfileImage(file, kind);
+      const url = mode === 'cloud' ? await uploadProfileImage(user, kind, prepared.blob) : prepared.dataUrl;
+      const next = await updateProfileImages(user, kind === 'avatar' ? { avatarUrl: url } : { coverUrl: url });
+      setProfile(next);
+      setAvatarUrl(next.avatarUrl);
+      setCoverUrl(next.coverUrl);
+      setMessage(kind === 'avatar' ? '头像已更新' : '背景图已更新');
+      onProfileSaved({
+        ...user,
+        name: next.nickname,
+        avatarUrl: next.avatarUrl,
+        coverUrl: next.coverUrl,
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '图片上传失败，请稍后重试');
+    } finally {
+      setImageUploading(null);
+    }
+  }
+
+  async function handleImageRemove(kind: ProfileImageKind) {
+    setImageUploading(kind);
+    setError('');
+    setMessage('');
+    try {
+      const next = await updateProfileImages(user, kind === 'avatar' ? { avatarUrl: null } : { coverUrl: null });
+      if (mode === 'cloud') {
+        await removeProfileImage(user, kind).catch(() => undefined);
+      }
+      setProfile(next);
+      setAvatarUrl(next.avatarUrl);
+      setCoverUrl(next.coverUrl);
+      setMessage(kind === 'avatar' ? '头像已移除' : '背景图已移除');
+      onProfileSaved({
+        ...user,
+        name: next.nickname,
+        avatarUrl: next.avatarUrl,
+        coverUrl: next.coverUrl,
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '图片移除失败，请稍后重试');
+    } finally {
+      setImageUploading(null);
     }
   }
 
@@ -169,11 +237,19 @@ export function ProfileCenter({
     >
       <section className="profile-center" role="dialog" aria-modal="true" aria-labelledby="profile-center-title">
         <header className="profile-head">
+          <div
+            className={`profile-banner ${coverUrl ? 'has-image' : ''}`}
+            style={coverUrl ? { backgroundImage: `url("${coverUrl}")` } : undefined}
+            role={coverUrl ? 'img' : undefined}
+            aria-label={coverUrl ? `${displayName} 的背景图` : undefined}
+          >
+            {!coverUrl && <span>在“个人资料”里上传一张背景图</span>}
+          </div>
           <div className="profile-identity">
             <div className="profile-avatar" aria-hidden="true">
-              {displayName.slice(0, 1) || '球'}
+              {avatarUrl ? <img src={avatarUrl} alt="" /> : displayName.slice(0, 1) || '球'}
             </div>
-            <div>
+            <div className="profile-identity-text">
               <p className="profile-kicker">个人中心</p>
               <h2 id="profile-center-title">{displayName}</h2>
               <p className="profile-handle">
@@ -269,6 +345,76 @@ export function ProfileCenter({
             <p className="profile-form-note">
               账户名 <strong>@{user.username}</strong> 用于登录，注册后不可修改。
             </p>
+            <div className="profile-media-grid">
+              <div className="profile-media">
+                <div className="profile-media__preview profile-media__preview--avatar">
+                  {avatarUrl ? <img src={avatarUrl} alt="" /> : <span>{displayName.slice(0, 1) || '球'}</span>}
+                </div>
+                <div className="profile-media__body">
+                  <strong>头像</strong>
+                  <small>自动裁剪成方形并压缩，支持 JPG / PNG / WebP，最大 10 MB。</small>
+                  <div className="profile-media__actions">
+                    <label className="btn profile-media__label">
+                      {imageUploading === 'avatar' ? '上传中…' : '上传头像'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={imageUploading !== null}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          event.target.value = '';
+                          if (file) void handleImageUpload('avatar', file);
+                        }}
+                      />
+                    </label>
+                    {avatarUrl && (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={imageUploading !== null}
+                        onClick={() => void handleImageRemove('avatar')}
+                      >
+                        移除头像
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="profile-media">
+                <div className="profile-media__preview profile-media__preview--cover">
+                  {coverUrl ? <img src={coverUrl} alt="" /> : <span>背景预览</span>}
+                </div>
+                <div className="profile-media__body">
+                  <strong>背景图</strong>
+                  <small>显示在个人中心顶部，自动按宽幅裁剪并压缩，支持 JPG / PNG / WebP，最大 10 MB。</small>
+                  <div className="profile-media__actions">
+                    <label className="btn profile-media__label">
+                      {imageUploading === 'cover' ? '上传中…' : '上传背景图'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={imageUploading !== null}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          event.target.value = '';
+                          if (file) void handleImageUpload('cover', file);
+                        }}
+                      />
+                    </label>
+                    {coverUrl && (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={imageUploading !== null}
+                        onClick={() => void handleImageRemove('cover')}
+                      >
+                        移除背景图
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
             <label className="field">
               球友昵称
               <input
