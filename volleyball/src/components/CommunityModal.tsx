@@ -100,11 +100,33 @@ function initialsOf(name: string): string {
   return name.trim().slice(0, 1).toUpperCase() || '友';
 }
 
-function Avatar({ user, size = 'normal' }: { user: CommunityUser; size?: 'normal' | 'small' }) {
+function Avatar({
+  user,
+  size = 'normal',
+  onClick,
+}: {
+  user: CommunityUser;
+  size?: 'normal' | 'small';
+  onClick?: () => void;
+}) {
+  const classes = `community-avatar${size === 'small' ? ' community-avatar--small' : ''}${
+    onClick ? ' community-avatar--button' : ''
+  }`;
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        className={classes}
+        title="查看主页"
+        aria-label={`查看 ${user.nickname} 的主页`}
+        onClick={onClick}
+      >
+        {user.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initialsOf(user.nickname)}
+      </button>
+    );
+  }
   return (
-    <span className={`community-avatar${size === 'small' ? ' community-avatar--small' : ''}`}>
-      {user.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initialsOf(user.nickname)}
-    </span>
+    <span className={classes}>{user.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initialsOf(user.nickname)}</span>
   );
 }
 
@@ -787,7 +809,10 @@ export function CommunityModal({
                       const level = skillLabel(result.skillLevel);
                       return (
                         <div key={result.id} className="community-person">
-                          <Avatar user={result} />
+                          <Avatar
+                            user={result}
+                            onClick={() => setProfilePeer({ user: result, canChat: result.state === 'friends' })}
+                          />
                           <div className="community-author">
                             <strong>{result.nickname}</strong>
                             <span>
@@ -796,13 +821,6 @@ export function CommunityModal({
                             </span>
                           </div>
                           <span className="community-state">{friendStateLabel(result.state)}</span>
-                          <button
-                            type="button"
-                            className="community-link"
-                            onClick={() => setProfilePeer({ user: result, canChat: result.state === 'friends' })}
-                          >
-                            主页
-                          </button>
                           {result.state === 'none' && (
                             <button
                               type="button"
@@ -854,18 +872,14 @@ export function CommunityModal({
                       <div className="community-people">
                         {friendsData.incoming.map((link) => (
                           <div key={link.id} className="community-person">
-                            <Avatar user={link.user} />
+                            <Avatar
+                              user={link.user}
+                              onClick={() => setProfilePeer({ user: link.user, canChat: false })}
+                            />
                             <div className="community-author">
                               <strong>{link.user.nickname}</strong>
                               <span>@{link.user.username}</span>
                             </div>
-                            <button
-                              type="button"
-                              className="community-link"
-                              onClick={() => setProfilePeer({ user: link.user, canChat: false })}
-                            >
-                              主页
-                            </button>
                             <button
                               type="button"
                               className="btn primary"
@@ -896,18 +910,14 @@ export function CommunityModal({
                       <div className="community-people">
                         {friendsData.friends.map((link) => (
                           <div key={link.id} className="community-person">
-                            <Avatar user={link.user} />
+                            <Avatar
+                              user={link.user}
+                              onClick={() => setProfilePeer({ user: link.user, canChat: true })}
+                            />
                             <div className="community-author">
                               <strong>{link.user.nickname}</strong>
                               <span>@{link.user.username}</span>
                             </div>
-                            <button
-                              type="button"
-                              className="community-link"
-                              onClick={() => setProfilePeer({ user: link.user, canChat: true })}
-                            >
-                              主页
-                            </button>
                             <button
                               type="button"
                               className="btn ghost"
@@ -946,18 +956,14 @@ export function CommunityModal({
                       <div className="community-people">
                         {friendsData.outgoing.map((link) => (
                           <div key={link.id} className="community-person">
-                            <Avatar user={link.user} />
+                            <Avatar
+                              user={link.user}
+                              onClick={() => setProfilePeer({ user: link.user, canChat: false })}
+                            />
                             <div className="community-author">
                               <strong>{link.user.nickname}</strong>
                               <span>@{link.user.username}</span>
                             </div>
-                            <button
-                              type="button"
-                              className="community-link"
-                              onClick={() => setProfilePeer({ user: link.user, canChat: false })}
-                            >
-                              主页
-                            </button>
                             <span className="community-state">等待通过</span>
                             <button
                               type="button"
@@ -992,18 +998,14 @@ export function CommunityModal({
                     >
                       ← 返回私信列表
                     </button>
-                    <Avatar user={activePeer} />
+                    <Avatar
+                      user={activePeer}
+                      onClick={() => setProfilePeer({ user: activePeer, canChat: activeCanChat })}
+                    />
                     <div className="community-author">
                       <strong>{activePeer.nickname}</strong>
                       <span>@{activePeer.username}</span>
                     </div>
-                    <button
-                      type="button"
-                      className="community-link"
-                      onClick={() => setProfilePeer({ user: activePeer, canChat: activeCanChat })}
-                    >
-                      主页
-                    </button>
                   </div>
                   {messagesError && <p className="community-error">{messagesError}</p>}
                   {messagesLoading && messages.length === 0 && <p className="community-loading">正在加载聊天记录…</p>}

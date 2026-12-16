@@ -3838,6 +3838,26 @@ textarea:focus-visible {
   font-size: 11px;
 }
 
+.community-avatar--button {
+  padding: 0;
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    outline-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.community-avatar--button:hover,
+.community-avatar--button:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.community-avatar--button:active {
+  transform: scale(0.95);
+}
+
 .community-author {
   flex: 1;
   min-width: 0;
