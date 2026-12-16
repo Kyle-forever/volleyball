@@ -3,7 +3,7 @@ import { SPORTS, type SportId } from '../domain/sports';
 import { SPORT_COLORS, SPORT_ORDER } from '../domain/sportTheme';
 
 interface SportLandingProps {
-  onPick: (sport: SportId) => void;
+  onPick: (sport: SportId, origin?: DOMRect) => void;
 }
 
 const SPORT_ART: Record<SportId, string> = {
@@ -43,7 +43,7 @@ export function SportLanding({ onPick }: SportLandingProps) {
               data-sport={sport}
               style={{ '--sport-color': SPORT_COLORS[sport] } as CSSProperties}
               aria-label={`进入${SPORTS[sport].label}球局`}
-              onClick={() => onPick(sport)}
+              onClick={(event) => onPick(sport, event.currentTarget.getBoundingClientRect())}
             >
               <span className="sport-card__name">{SPORTS[sport].label}</span>
               <span className="sport-card__arrow" aria-hidden="true">

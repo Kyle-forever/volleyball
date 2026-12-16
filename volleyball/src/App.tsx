@@ -1,5 +1,5 @@
 import { SportGuide } from './components/SportGuide';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { AuthModal } from './components/AuthModal';
 import { GameList } from './components/GameList';
 import { Header } from './components/Header';
@@ -40,6 +40,7 @@ import { mergeIntent, type IntentResult } from './domain/intent';
 import { buildPlan, mergePlayers } from './domain/plan';
 import { createSession, isPresent, startRound, type SessionState } from './domain/session';
 import { minPlayers, SPORTS, type SportId } from './domain/sports';
+import { SPORT_COLORS } from './domain/sportTheme';
 import { VOLLEYBALL_SIGNUP_POSITIONS, type Draft, type PlayerInput, type Plan, type PositionId } from './domain/types';
 import { assessWeather, findAlternativeWindows, sliceWindow, type HourlySeries } from './domain/weather';
 
@@ -55,6 +56,13 @@ const FriendsModal = lazy(() =>
   import('./components/CommunityModal').then((module) => ({ default: module.FriendsModal })),
 );
 
+interface OverlayRect {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 function gameFromLocation() {
   const hash = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.hash.slice(1));
   return { id: hash.get('game'), chat: hash.get('chat') === '1' };
@@ -63,6 +71,10 @@ function gameFromLocation() {
 export default function App() {
   const [showSplash, setShowSplash] = useState(() => !hasSeenSplash());
   const [selectedSport, setSelectedSport] = useState<SportId | null>(null);
+  const [closingSport, setClosingSport] = useState(false);
+  const [overlayOrigin, setOverlayOrigin] = useState<OverlayRect | null>(null);
+  const overlaySheetRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const [draft, setDraft] = useState<Draft>(() => createDefaultDraft());
   const [intent, setIntent] = useState<IntentResult | null>(null);
   const [parsing, setParsing] = useState(false);
@@ -294,7 +306,18 @@ export default function App() {
   }, []);
 
   const handlePickSport = useCallback(
-    (sport: SportId) => {
+    (sport: SportId, origin?: DOMRect) => {
+      if (origin && typeof window !== 'undefined') {
+        setOverlayOrigin({
+          top: Math.max(0, origin.top),
+          left: Math.max(0, origin.left),
+          right: Math.max(0, window.innerWidth - origin.right),
+          bottom: Math.max(0, window.innerHeight - origin.bottom),
+        });
+      } else {
+        setOverlayOrigin(null);
+      }
+      setClosingSport(false);
       setSelectedSport(sport);
       setDraft((previous) => ({ ...previous, ...sportDefaults(sport) }));
       resetSportNavigation();
@@ -303,9 +326,70 @@ export default function App() {
   );
 
   const handleSwitchSport = useCallback(() => {
-    setSelectedSport(null);
-    resetSportNavigation();
-  }, [resetSportNavigation]);
+    if (selectedSport === null) {
+      resetSportNavigation();
+      return;
+    }
+    if (closingSport) return;
+
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    setClosingSport(true);
+    closeTimerRef.current = window.setTimeout(
+      () => {
+        closeTimerRef.current = null;
+        const previousSport = selectedSport;
+        setSelectedSport(null);
+        setClosingSport(false);
+        setOverlayOrigin(null);
+        resetSportNavigation();
+        if (typeof window !== 'undefined') {
+          window.requestAnimationFrame(() => {
+            document
+              .querySelector<HTMLButtonElement>(`.sport-card[data-sport="${previousSport}"]`)
+              ?.focus();
+          });
+        }
+      },
+      reduceMotion ? 0 : 360,
+    );
+  }, [closingSport, resetSportNavigation, selectedSport]);
+
+  useEffect(
+    () => () => {
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!selectedSport) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [selectedSport]);
+
+  useEffect(() => {
+    if (selectedSport) overlaySheetRef.current?.focus();
+  }, [selectedSport]);
+
+  useEffect(() => {
+    if (!selectedSport) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !closingSport) handleSwitchSport();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [closingSport, handleSwitchSport, selectedSport]);
+
+  useEffect(() => {
+    if (selectedSport && detailId) overlaySheetRef.current?.scrollTo({ top: 0 });
+  }, [detailId, selectedSport]);
 
   const handleLocate = useCallback(async (): Promise<Coords | null> => {
     setLocating(true);
@@ -667,34 +751,65 @@ export default function App() {
     </button>
   );
 
+  const headerProps = {
+    user,
+    mode,
+    onAuth: () => setAuthOpen(true),
+    onSignOut: () => void handleSignOut(),
+    onFriends: handleOpenFriends,
+    onCommunity: handleOpenCommunity,
+    onProfile: handleOpenProfile,
+    friendRequests: user ? badges.friendRequests : 0,
+    commentNotifications: user ? badges.comments : 0,
+  };
+  const overlayStyle = selectedSport
+    ? ({
+        '--sport-color': SPORT_COLORS[selectedSport],
+        '--sheet-top': overlayOrigin ? `${overlayOrigin.top}px` : '18vh',
+        '--sheet-right': overlayOrigin ? `${overlayOrigin.right}px` : '14vw',
+        '--sheet-bottom': overlayOrigin ? `${overlayOrigin.bottom}px` : '20vh',
+        '--sheet-left': overlayOrigin ? `${overlayOrigin.left}px` : '14vw',
+      } as CSSProperties)
+    : undefined;
+
   return (
     <main className="shell">
       {showSplash && <Splash onFinish={() => setShowSplash(false)} />}
-      <Header
-        user={user}
-        mode={mode}
-        sport={selectedSport}
-        onAuth={() => setAuthOpen(true)}
-        onSignOut={() => void handleSignOut()}
-        onFriends={handleOpenFriends}
-        onCommunity={handleOpenCommunity}
-        onProfile={handleOpenProfile}
-        onSwitchSport={selectedSport ? handleSwitchSport : undefined}
-        onHome={selectedSport || detailId ? handleSwitchSport : undefined}
-        friendRequests={user ? badges.friendRequests : 0}
-        commentNotifications={user ? badges.comments : 0}
-      />
-
-      {selectedSport === null ? (
-        detailId ? (
-          detailView
-        ) : (
-          <SportLanding onPick={handlePickSport} />
-        )
-      ) : (
+      {selectedSport === null && detailId ? (
         <>
+          <Header {...headerProps} onHome={handleSwitchSport} />
           {detailView}
-          <div hidden={Boolean(detailId)}>
+        </>
+      ) : (
+        <div
+          className={`landing-stage${selectedSport && !closingSport ? ' is-covered' : ''}`}
+          aria-hidden={selectedSport ? true : undefined}
+          inert={selectedSport ? true : undefined}
+        >
+          <Header {...headerProps} />
+          <SportLanding onPick={handlePickSport} />
+        </div>
+      )}
+
+      {selectedSport !== null && (
+        <div
+          className={`sport-overlay${closingSport ? ' is-leaving' : ''}`}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${SPORTS[selectedSport].label}球局`}
+          style={overlayStyle}
+        >
+          <div className="sport-overlay__backdrop" aria-hidden="true" />
+          <div className="sport-overlay__sheet" ref={overlaySheetRef} tabIndex={-1}>
+            <div className="shell sport-overlay__inner">
+              <Header
+                {...headerProps}
+                sport={selectedSport}
+                onSwitchSport={handleSwitchSport}
+                onHome={handleSwitchSport}
+              />
+              {detailView}
+              <div hidden={Boolean(detailId)}>
             {selectedSport === 'volleyball' && !detailId && (
               <SportGuide games={games} loaded={gamesLoaded} user={user} draft={draft}
                 demo={mode === 'demo'} series={weatherError ? null : series}
@@ -790,8 +905,11 @@ export default function App() {
               <span>野球局 · 把一句约球想法变成一场打得成的球</span>
               <span>天气来自 Open-Meteo；球局数据来自 {mode === 'cloud' ? 'Supabase' : '本地演示存储'}</span>
             </footer>
+              </div>
+            </div>
           </div>
-        </>
+          <div className="sport-overlay__tint" aria-hidden="true" />
+        </div>
       )}
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onSubmit={handleAuth} />}

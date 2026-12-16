@@ -4260,3 +4260,193 @@ textarea:focus-visible {
     grid-column: 2;
   }
 }
+
+
+/* 母页 → 运动详情：卡片展开成全屏浮层 */
+.landing-stage {
+  transform-origin: 50% 35%;
+  transition:
+    transform 0.48s cubic-bezier(0.22, 0.9, 0.24, 1),
+    opacity 0.38s ease,
+    filter 0.38s ease;
+}
+
+.landing-stage.is-covered {
+  transform: scale(0.955);
+  opacity: 0.5;
+  filter: blur(2px);
+}
+
+.sport-overlay {
+  --sheet-top: 18vh;
+  --sheet-right: 14vw;
+  --sheet-bottom: 20vh;
+  --sheet-left: 14vw;
+  --sport-color: #f2c14e;
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+}
+
+.sport-overlay__backdrop {
+  position: absolute;
+  inset: 0;
+  background: #0a1611b8;
+  backdrop-filter: blur(5px);
+  animation: sport-overlay-backdrop-in 0.32s ease both;
+}
+
+.sport-overlay.is-leaving .sport-overlay__backdrop {
+  animation: sport-overlay-backdrop-out 0.34s ease both;
+}
+
+.sport-overlay__sheet {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  clip-path: inset(var(--sheet-top) var(--sheet-right) var(--sheet-bottom) var(--sheet-left) round 18px);
+  animation: sport-overlay-sheet-in 0.52s cubic-bezier(0.22, 0.9, 0.24, 1) both;
+  box-shadow: 0 36px 110px #08160f45;
+  outline: none;
+}
+
+.sport-overlay.is-leaving .sport-overlay__sheet {
+  animation: sport-overlay-sheet-out 0.36s cubic-bezier(0.4, 0, 0.2, 1) both;
+  pointer-events: none;
+}
+
+.sport-overlay__sheet .sport-overlay__inner {
+  animation: sport-overlay-content-in 0.44s 0.14s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.sport-overlay.is-leaving .sport-overlay__sheet .sport-overlay__inner {
+  animation: sport-overlay-content-out 0.2s ease both;
+}
+
+.sport-overlay__tint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--sport-color);
+  clip-path: inset(var(--sheet-top) var(--sheet-right) var(--sheet-bottom) var(--sheet-left) round 18px);
+  opacity: 0;
+  pointer-events: none;
+  animation: sport-overlay-tint-expand 0.52s cubic-bezier(0.22, 0.9, 0.24, 1) both;
+}
+
+.sport-overlay.is-leaving .sport-overlay__tint {
+  animation: sport-overlay-tint-collapse 0.36s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes sport-overlay-sheet-in {
+  from {
+    clip-path: inset(var(--sheet-top) var(--sheet-right) var(--sheet-bottom) var(--sheet-left) round 18px);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0 round 0);
+  }
+}
+
+@keyframes sport-overlay-sheet-out {
+  from {
+    clip-path: inset(0 0 0 0 round 0);
+  }
+
+  to {
+    clip-path: inset(var(--sheet-top) var(--sheet-right) var(--sheet-bottom) var(--sheet-left) round 18px);
+  }
+}
+
+@keyframes sport-overlay-tint-expand {
+  0% {
+    clip-path: inset(var(--sheet-top) var(--sheet-right) var(--sheet-bottom) var(--sheet-left) round 18px);
+    opacity: 0.58;
+  }
+
+  55% {
+    opacity: 0.32;
+  }
+
+  100% {
+    clip-path: inset(0 0 0 0 round 0);
+    opacity: 0;
+  }
+}
+
+@keyframes sport-overlay-tint-collapse {
+  from {
+    clip-path: inset(0 0 0 0 round 0);
+    opacity: 0;
+  }
+
+  45% {
+    opacity: 0.34;
+  }
+
+  to {
+    clip-path: inset(var(--sheet-top) var(--sheet-right) var(--sheet-bottom) var(--sheet-left) round 18px);
+    opacity: 0.58;
+  }
+}
+
+@keyframes sport-overlay-backdrop-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sport-overlay-backdrop-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sport-overlay-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sport-overlay-content-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-stage {
+    transition: none;
+  }
+
+  .sport-overlay__backdrop,
+  .sport-overlay__sheet,
+  .sport-overlay__tint,
+  .sport-overlay__sheet .sport-overlay__inner {
+    animation: none !important;
+  }
+}
