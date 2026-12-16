@@ -23,4 +23,11 @@ describe('球友主页弹窗', () => {
     expect(html).toContain('正在加载球友主页');
     expect(html).toContain('发私信');
   });
+
+  it('没有私信入口时不显示发私信按钮', () => {
+    const html = renderToString(
+      <PublicProfileModal viewer={viewer} target={target} onClose={() => undefined} />,
+    ).replaceAll('<!-- -->', '');
+    expect(html).not.toContain('发私信');
+  });
 });

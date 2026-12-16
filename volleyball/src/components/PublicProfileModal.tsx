@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
-import { getPublicProfile, type CommunityUser, type PublicProfile } from '../data/community';
+import {
+  getPublicProfile,
+  listFriendships,
+  respondFriendRequest,
+  sendFriendRequest,
+  type CommunityUser,
+  type PublicProfile,
+} from '../data/community';
 import type { SessionUser } from '../data/games';
+import { friendshipState, type FriendshipState } from '../domain/community';
 import { POSITION_LABELS, SKILL_LABELS } from '../domain/types';
 
 interface PublicProfileModalProps {
@@ -8,16 +16,29 @@ interface PublicProfileModalProps {
   target: CommunityUser;
   onClose: () => void;
   onMessage?: () => void;
+  canMessage?: boolean;
+  onFriendshipChanged?: () => void;
 }
 
 function initialsOf(name: string): string {
   return name.trim().slice(0, 1).toUpperCase() || '友';
 }
 
-export function PublicProfileModal({ viewer, target, onClose, onMessage }: PublicProfileModalProps) {
+export function PublicProfileModal({
+  viewer,
+  target,
+  onClose,
+  onMessage,
+  canMessage = true,
+  onFriendshipChanged,
+}: PublicProfileModalProps) {
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [friendState, setFriendState] = useState<FriendshipState | 'self' | 'loading'>('loading');
+  const [friendshipId, setFriendshipId] = useState<string | null>(null);
+  const [friendBusy, setFriendBusy] = useState(false);
+  const [friendError, setFriendError] = useState('');
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -32,9 +53,24 @@ export function PublicProfileModal({ viewer, target, onClose, onMessage }: Publi
     setLoading(true);
     setError('');
     setProfile(null);
-    void getPublicProfile(viewer, target.id)
-      .then((next) => {
-        if (!cancelled) setProfile(next);
+    setFriendState('loading');
+    setFriendshipId(null);
+    setFriendError('');
+    void Promise.all([getPublicProfile(viewer, target.id), listFriendships(viewer).catch(() => null)])
+      .then(([next, friendships]) => {
+        if (cancelled) return;
+        setProfile(next);
+        if (viewer.id === target.id) {
+          setFriendState('self');
+          return;
+        }
+        if (!friendships) {
+          setFriendState('none');
+          return;
+        }
+        const edges = [...friendships.friends, ...friendships.incoming, ...friendships.outgoing];
+        setFriendState(friendshipState(viewer.id, target.id, edges));
+        setFriendshipId(friendships.incoming.find((link) => link.user.id === target.id)?.id ?? null);
       })
       .catch((cause) => {
         if (!cancelled) setError(cause instanceof Error ? cause.message : '球友主页加载失败，请稍后重试。');
@@ -48,6 +84,39 @@ export function PublicProfileModal({ viewer, target, onClose, onMessage }: Publi
   }, [viewer, target.id]);
 
   const user = profile?.user ?? target;
+  const allowMessage = Boolean(onMessage) && (canMessage || friendState === 'friends');
+
+  async function handleFriendAction() {
+    if (friendBusy || (friendState !== 'none' && friendState !== 'incoming')) return;
+    setFriendBusy(true);
+    setFriendError('');
+    try {
+      if (friendState === 'incoming' && friendshipId) {
+        await respondFriendRequest(viewer, friendshipId, true);
+      } else {
+        await sendFriendRequest(viewer, target.id);
+      }
+      setFriendState('friends');
+      setFriendshipId(null);
+      onFriendshipChanged?.();
+    } catch (cause) {
+      setFriendError(cause instanceof Error ? cause.message : '好友操作失败，请稍后重试。');
+    } finally {
+      setFriendBusy(false);
+    }
+  }
+
+  const friendLabel =
+    friendState === 'friends'
+      ? '已是好友'
+      : friendState === 'outgoing'
+        ? '申请已发送'
+        : friendState === 'incoming'
+          ? '通过好友申请'
+          : friendState === 'none'
+            ? '加好友'
+            : '';
+  const friendDisabled = friendBusy || friendState === 'friends' || friendState === 'outgoing';
 
   return (
     <div
@@ -71,12 +140,27 @@ export function PublicProfileModal({ viewer, target, onClose, onMessage }: Publi
               <h2>{user.nickname}</h2>
               <p>@{user.username}</p>
             </div>
-            {onMessage && (
-              <button type="button" className="btn primary public-profile-message" onClick={onMessage}>
-                发私信
-              </button>
+            {(allowMessage || friendLabel) && friendState !== 'self' && (
+              <div className="public-profile-actions">
+                {allowMessage && (
+                  <button type="button" className="btn primary public-profile-message" onClick={onMessage}>
+                    发私信
+                  </button>
+                )}
+                {friendLabel && (
+                  <button
+                    type="button"
+                    className={`btn ${friendState === 'none' || friendState === 'incoming' ? 'primary' : 'ghost'} public-profile-friend`}
+                    disabled={friendDisabled}
+                    onClick={() => void handleFriendAction()}
+                  >
+                    {friendBusy ? '处理中…' : friendLabel}
+                  </button>
+                )}
+              </div>
             )}
           </div>
+          {friendError && <p className="community-error">{friendError}</p>}
 
           {loading ? (
             <p className="community-loading">正在加载球友主页…</p>

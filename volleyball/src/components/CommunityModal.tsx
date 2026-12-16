@@ -638,7 +638,11 @@ export function CommunityModal({
                         key={notification.id}
                         className={`community-notification${notification.unread ? ' is-unread' : ''}`}
                       >
-                        <Avatar user={notification.actor} size="small" />
+                        <Avatar
+                          user={notification.actor}
+                          size="small"
+                          onClick={() => setProfilePeer({ user: notification.actor, canChat: false })}
+                        />
                         <p>
                           <strong>{notification.actor.nickname}</strong> 评论了你的帖子《
                           {notification.postTitle}》：{notification.body}
@@ -704,7 +708,7 @@ export function CommunityModal({
                   return (
                     <article key={post.id} className="community-post">
                       <div className="community-post-head">
-                        <Avatar user={post.author} />
+                        <Avatar user={post.author} onClick={() => setProfilePeer({ user: post.author, canChat: false })} />
                         <div className="community-author">
                           <strong>{post.author.nickname}</strong>
                           <span>
@@ -741,7 +745,11 @@ export function CommunityModal({
                         <div className="community-comments">
                           {post.comments.map((comment) => (
                             <div key={comment.id} className="community-comment">
-                              <Avatar user={comment.author} size="small" />
+                              <Avatar
+                                user={comment.author}
+                                size="small"
+                                onClick={() => setProfilePeer({ user: comment.author, canChat: false })}
+                              />
                               <div>
                                 <strong>{comment.author.nickname}</strong>
                                 <span>{formatCommunityTime(comment.createdAt)}</span>
@@ -1109,7 +1117,7 @@ export function CommunityModal({
           target={profilePeer.user}
           onClose={() => setProfilePeer(null)}
           onMessage={
-            profilePeer.canChat
+            isFriendsView
               ? () => {
                   const peer = profilePeer.user;
                   setProfilePeer(null);
@@ -1117,6 +1125,11 @@ export function CommunityModal({
                 }
               : undefined
           }
+          canMessage={profilePeer.canChat}
+          onFriendshipChanged={() => {
+            void refreshFriends();
+            onBadgesChange?.();
+          }}
         />
       )}
     </div>

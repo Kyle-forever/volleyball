@@ -5104,8 +5104,17 @@ textarea:focus-visible {
   font-size: 13px;
 }
 
-.public-profile-message {
+.public-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   margin-left: auto;
+}
+
+.public-profile-message {
+  margin-left: 0;
 }
 
 .public-profile-tags {
@@ -5173,9 +5182,17 @@ textarea:focus-visible {
     padding: 0 16px 18px;
   }
 
-  .public-profile-message {
+  .public-profile-actions {
     width: 100%;
     margin-left: 0;
+  }
+
+  .public-profile-actions .btn {
+    flex: 1 1 140px;
+  }
+
+  .public-profile-message {
+    width: auto;
   }
 
   .public-profile-stats {

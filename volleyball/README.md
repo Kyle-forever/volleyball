@@ -31,7 +31,7 @@
 | GPS 距离       | 浏览器定位计算到各球场距离，按距离推荐/排序；失败自动回退手动选择           | `src/data/geolocation.ts`、`src/domain/geo.ts`、`src/components/GameList.tsx` |
 | 自定义场地数量 | 草稿与发布支持设置最多同时开 1—6 块场地，超出命名球场的部分按虚拟槽位排轮换 | `src/domain/draft.ts`、`src/domain/plan.ts`、`src/components/Planner.tsx`     |
 | 个人中心       | 从“我的”或右上角头像进入，查看我发起/我报名的球局统计与列表，编辑昵称、水平和位置偏好，上传头像与背景图 | `src/components/ProfileCenter.tsx`、`src/domain/profile.ts`、`src/data/games.ts` |
-| 球友社区与球友 | 顶部“社区”进入论坛发帖/评论/点赞，支持查看我的帖子和搜索帖子；顶部“球友”进入球友搜索、好友申请与私信，可在球友列表查看对方公开主页；顶部“球友/社区”显示好友申请与评论消息提醒 | `src/components/CommunityModal.tsx`、`src/components/PublicProfileModal.tsx`、`src/domain/community.ts`、`src/data/community.ts` |
+| 球友社区与球友 | 顶部“社区”进入论坛发帖/评论/点赞，支持查看我的帖子和搜索帖子，点击帖子/评论作者头像可查看主页并加好友；顶部“球友”进入球友搜索、好友申请与私信，头像可查看对方公开主页；顶部“球友/社区”显示好友申请与评论消息提醒 | `src/components/CommunityModal.tsx`、`src/components/PublicProfileModal.tsx`、`src/domain/community.ts`、`src/data/community.ts` |
 | AI 智能补人    | 排球球局房主按位置缺口、可约时段、好友关系、水平和历史活跃获得可解释推荐；发送球局邀请卡片，接受后自动报名并可继续私信 | `src/domain/smartFill.ts`、`src/data/smartFill.ts`、`src/components/SmartFillModal.tsx` |
 
 ## 多运动版上线
@@ -54,7 +54,7 @@
 
 ### 社区、好友与私信说明
 
-- 顶部“社区”入口需要登录，只包含论坛：支持六个运动分类的发帖、评论、点赞，帖子作者可删除自己的帖子和评论。
+- 顶部“社区”入口需要登录，只包含论坛：支持六个运动分类的发帖、评论、点赞，帖子作者可删除自己的帖子和评论；点击帖子、评论或评论通知里的作者头像可打开对方主页，按好友关系显示「加好友」「通过好友申请」「申请已发送」或「已是好友」。
 - 顶部“球友”入口需要登录，打开后包含“球友”和“私信”两个栏目：可按账户名或昵称搜索用户、发送好友申请，收到申请后可同意或拒绝；互为好友后可发送私信。
 - 在球友搜索结果、收到的申请、我的好友、我发出的申请和私信会话顶部，点击对方头像即可查看公开主页：头像、背景图、昵称、账户名、水平、偏好位置、是否接收球局邀请，以及发起球局、参与球局、社区发帖数量；可约时段等隐私设置不会展示给其他人。
 - 云端数据存放在 `forum_posts`、`forum_comments`、`forum_post_likes`、`friendships`、`direct_messages` 表中，开启 RLS 限制写入权限，私信仅好友之间可发送；本地演示模式使用浏览器 localStorage 模拟数据。
@@ -178,7 +178,7 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 
 ## 测试与质量
 
-- 107 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选、球友主页、智能补人规则、可约时段校验与首屏渲染；
+- 108 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选、球友主页、智能补人规则、可约时段校验与首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 
