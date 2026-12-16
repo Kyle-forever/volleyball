@@ -660,7 +660,7 @@ begin
       choices := array_append(choices, candidate);
     end loop;
     if cardinality(choices) < 2 then
-      foreach fallback in array['receiver', 'setter', 'outside', 'middle', 'libero', 'opposite'] loop
+      foreach fallback in array array['receiver', 'setter', 'outside', 'middle', 'libero', 'opposite'] loop
         if not fallback = any(choices) then
           choices := array_append(choices, fallback);
         end if;
