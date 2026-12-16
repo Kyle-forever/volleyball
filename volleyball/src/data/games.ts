@@ -19,6 +19,7 @@ import {
   validateNickname,
 } from '../domain/profile';
 import { isEmailIdentifier, normalizeUsername, usernameFromEmail, usernameToEmail } from '../domain/account';
+import { normalizeAvailabilitySlots, type AvailabilitySlot } from '../domain/availability';
 
 export const supabase: SupabaseClient | null = CLOUD_ENABLED ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
@@ -29,6 +30,7 @@ export interface GameRegistration {
   name: string;
   position: PositionId | null;
   positions?: PositionId[];
+  skillLevel?: SkillLevel;
 }
 
 export interface Game {
@@ -65,13 +67,16 @@ export interface UserProfile {
   skillLevel: SkillLevel;
   avatarUrl: string | null;
   coverUrl: string | null;
+  acceptsGameInvites: boolean;
+  availabilitySlots: AvailabilitySlot[];
 }
 
 interface RawRegistration {
   player_id: string;
   preferred_position: string | null;
   preferred_positions?: unknown;
-  profiles: { nickname: string } | { nickname: string }[] | null;
+  profiles:
+    { nickname: string; skill_level?: string | null } | { nickname: string; skill_level?: string | null }[] | null;
 }
 
 interface RawGame {
@@ -207,6 +212,7 @@ function mapGame(row: RawGame): Game {
       positions: Array.isArray(item.preferred_positions)
         ? [...new Set(item.preferred_positions.filter((id): id is PositionId => POSITION_SET.has(id as PositionId)))]
         : [],
+      skillLevel: profile?.skill_level ? normalizeProfileSkill(profile.skill_level) : undefined,
     };
   });
   return {
@@ -234,7 +240,7 @@ export async function listGames(): Promise<Game[]> {
   }
   const { data, error } = await supabase
     .from('games')
-    .select('*,registrations(*,profiles(nickname))')
+    .select('*,registrations(*,profiles(nickname,skill_level))')
     .neq('status', 'cancelled')
     .gte('starts_at', new Date(Date.now() - 3_600_000).toISOString())
     .order('starts_at');
@@ -304,6 +310,8 @@ interface RawProfile {
   skill_level: string | null;
   avatar_url?: string | null;
   cover_url?: string | null;
+  accepts_game_invites?: boolean | null;
+  availability_slots?: unknown;
 }
 
 function mapProfile(raw: RawProfile, fallback?: SessionUser | null): UserProfile {
@@ -319,7 +327,11 @@ function mapProfile(raw: RawProfile, fallback?: SessionUser | null): UserProfile
         ? normalizeProfileMediaUrl(raw.avatar_url)
         : normalizeProfileMediaUrl(fallback?.avatarUrl),
     coverUrl:
-      raw.cover_url !== undefined ? normalizeProfileMediaUrl(raw.cover_url) : normalizeProfileMediaUrl(fallback?.coverUrl),
+      raw.cover_url !== undefined
+        ? normalizeProfileMediaUrl(raw.cover_url)
+        : normalizeProfileMediaUrl(fallback?.coverUrl),
+    acceptsGameInvites: raw.accepts_game_invites === true,
+    availabilitySlots: normalizeAvailabilitySlots(raw.availability_slots),
   };
 }
 
@@ -332,6 +344,8 @@ function emptyProfile(user: SessionUser): UserProfile {
     skillLevel: 'casual',
     avatarUrl: normalizeProfileMediaUrl(user.avatarUrl),
     coverUrl: normalizeProfileMediaUrl(user.coverUrl),
+    acceptsGameInvites: false,
+    availabilitySlots: [],
   };
 }
 
@@ -349,6 +363,8 @@ export async function getProfile(user: SessionUser): Promise<UserProfile> {
           skillLevel: normalizeProfileSkill(stored.skillLevel),
           avatarUrl: normalizeProfileMediaUrl(stored.avatarUrl),
           coverUrl: normalizeProfileMediaUrl(stored.coverUrl),
+          acceptsGameInvites: stored.acceptsGameInvites === true,
+          availabilitySlots: normalizeAvailabilitySlots(stored.availabilitySlots),
         };
       }
     } catch {
@@ -357,11 +373,7 @@ export async function getProfile(user: SessionUser): Promise<UserProfile> {
     return emptyProfile(user);
   }
   if (!supabase) return emptyProfile(user);
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', user.id)
-    .maybeSingle();
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (error) throw new Error('个人资料加载失败：' + error.message);
   if (!data) return emptyProfile(user);
   return mapProfile(data as RawProfile, user);
@@ -389,6 +401,8 @@ export async function updateProfile(user: SessionUser, patch: ProfileUpdate): Pr
       skillLevel,
       avatarUrl: existing.avatarUrl,
       coverUrl: existing.coverUrl,
+      acceptsGameInvites: existing.acceptsGameInvites,
+      availabilitySlots: existing.availabilitySlots,
     };
     try {
       localStorage.setItem(DEMO_PROFILE_KEY, JSON.stringify(profile));
@@ -472,6 +486,47 @@ export async function updateProfileImages(user: SessionUser, patch: ProfileImage
   if (authData.user) await ensureProfile(authData.user);
   const { data, error } = await supabase.from('profiles').update(fields).eq('id', user.id).select('*').single();
   if (error || !data) throw new Error('图片保存失败：' + (error?.message ?? '请稍后重试'));
+  return mapProfile(data as RawProfile, user);
+}
+
+export interface InvitePreferencesUpdate {
+  acceptsGameInvites: boolean;
+  availabilitySlots: AvailabilitySlot[];
+}
+
+/** 单独保存「是否接收球局邀请」和每周可用时段，不改动昵称、位置偏好和水平。 */
+export async function updateInvitePreferences(user: SessionUser, patch: InvitePreferencesUpdate): Promise<UserProfile> {
+  const availabilitySlots = normalizeAvailabilitySlots(patch.availabilitySlots);
+  const acceptsGameInvites = patch.acceptsGameInvites === true;
+  if (isLocalMode()) {
+    const existing = await getProfile(user);
+    const profile: UserProfile = {
+      ...existing,
+      acceptsGameInvites,
+      availabilitySlots,
+    };
+    try {
+      localStorage.setItem(DEMO_PROFILE_KEY, JSON.stringify(profile));
+    } catch {
+      /* 本地存储不可用时只影响刷新后的记忆 */
+    }
+    return profile;
+  }
+  if (!supabase) throw new Error('云端未配置');
+  const { data: authData } = await supabase.auth.getUser();
+  if (authData.user) await ensureProfile(authData.user);
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({ accepts_game_invites: acceptsGameInvites, availability_slots: availabilitySlots })
+    .eq('id', user.id)
+    .select('*')
+    .single();
+  if (error || !data) {
+    if (error?.code === '42703' || error?.code === 'PGRST204') {
+      throw new Error('邀请设置尚未启用：请先在 Supabase SQL Editor 执行 202612160012_smart_fill_invites.sql。');
+    }
+    throw new Error('邀请设置保存失败：' + (error?.message ?? '请稍后重试'));
+  }
   return mapProfile(data as RawProfile, user);
 }
 

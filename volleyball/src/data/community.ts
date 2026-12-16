@@ -13,6 +13,13 @@ import {
 } from '../domain/community';
 import { isSport, type SportId } from '../domain/sports';
 import { dataMode, supabase, type SessionUser } from './games';
+import {
+  countPendingIncomingInvites,
+  ensureDemoInviteSeed,
+  getGameInvitesByIds,
+  listAcceptedInvitePeers,
+  type GameInvite,
+} from './smartFill';
 
 export interface CommunityUser {
   id: string;
@@ -72,6 +79,9 @@ export interface DirectMessage {
   body: string;
   createdAt: string;
   readAt: string | null;
+  kind: 'text' | 'game_invite';
+  inviteId: string | null;
+  invite?: GameInvite | null;
 }
 
 export interface Conversation {
@@ -79,6 +89,7 @@ export interface Conversation {
   friendshipId: string;
   lastMessage: DirectMessage | null;
   unread: number;
+  canChat: boolean;
 }
 
 export interface ForumNotification {
@@ -94,6 +105,7 @@ export interface ForumNotification {
 export interface CommunityBadges {
   comments: number;
   friendRequests: number;
+  gameInvites: number;
 }
 
 interface RawCommunityUser {
@@ -141,13 +153,15 @@ interface RawDirectMessage {
   body: string;
   created_at: string;
   read_at: string | null;
+  kind?: string | null;
+  invite_id?: string | null;
 }
 
 const USER_COLUMNS = 'id,username,nickname,avatar_url,skill_level';
 const COMMENT_COLUMNS = `id,post_id,author_id,body,created_at,author:profiles!forum_comments_author_id_fkey(${USER_COLUMNS})`;
 const POST_COLUMNS = `id,author_id,sport,title,body,created_at,updated_at,author:profiles!forum_posts_author_id_fkey(${USER_COLUMNS}),forum_comments(${COMMENT_COLUMNS}),forum_post_likes(user_id)`;
 const FRIENDSHIP_COLUMNS = 'id,requester_id,addressee_id,status,created_at';
-const MESSAGE_COLUMNS = 'id,sender_id,recipient_id,body,created_at,read_at';
+const MESSAGE_COLUMNS = '*';
 
 const DEMO_USERS_KEY = 'yqj-demo-community-users-v1';
 const DEMO_FORUM_KEY = 'yqj-demo-forum-v1';
@@ -361,6 +375,8 @@ function ensureDemoMessages(selfId: string): DirectMessage[] {
       body: '今晚还缺人吗？',
       createdAt: isoAgo(0.4),
       readAt: null,
+      kind: 'text',
+      inviteId: null,
     },
     {
       id: 'demo-message-2',
@@ -369,6 +385,8 @@ function ensureDemoMessages(selfId: string): DirectMessage[] {
       body: '缺一个，七点东侧排球场见。',
       createdAt: isoAgo(0.3),
       readAt: isoAgo(0.25),
+      kind: 'text',
+      inviteId: null,
     },
     {
       id: 'demo-message-3',
@@ -377,6 +395,8 @@ function ensureDemoMessages(selfId: string): DirectMessage[] {
       body: '上次说的护膝链接发我一下～',
       createdAt: isoAgo(1.5),
       readAt: null,
+      kind: 'text',
+      inviteId: null,
     },
   ];
   writeDemo(DEMO_MESSAGES_KEY, seeded);
@@ -388,8 +408,18 @@ function loadDemo(viewer: SessionUser): DemoSnapshot {
   const users = ensureDemoUsers(self);
   const posts = hydrateDemoPosts(ensureDemoPosts(self), users);
   const friends = ensureDemoFriends(viewer.id);
-  const messages = ensureDemoMessages(viewer.id);
+  ensureDemoMessages(viewer.id);
+  ensureDemoInviteSeed(viewer);
+  const messages = (readDemo<DirectMessage[]>(DEMO_MESSAGES_KEY) ?? []).map(normalizeDemoMessage);
   return { self, users, posts, friends, messages };
+}
+
+function normalizeDemoMessage(message: DirectMessage): DirectMessage {
+  return {
+    ...message,
+    kind: message.kind === 'game_invite' ? 'game_invite' : 'text',
+    inviteId: message.inviteId ?? null,
+  };
 }
 
 function asCommunityUser(raw: RawCommunityUser | RawCommunityUser[] | null | undefined): CommunityUser {
@@ -456,7 +486,30 @@ function mapDirectMessage(raw: RawDirectMessage): DirectMessage {
     body: raw.body,
     createdAt: raw.created_at,
     readAt: raw.read_at,
+    kind: raw.kind === 'game_invite' ? 'game_invite' : 'text',
+    inviteId: raw.invite_id ?? null,
   };
+}
+
+async function attachInvites(messages: DirectMessage[]): Promise<DirectMessage[]> {
+  const ids = Array.from(
+    new Set(
+      messages
+        .filter((message) => message.kind === 'game_invite' && message.inviteId)
+        .map((message) => message.inviteId as string),
+    ),
+  );
+  if (ids.length === 0) return messages;
+  try {
+    const invites = await getGameInvitesByIds(ids);
+    const byId = new Map(invites.map((invite) => [invite.id, invite]));
+    return messages.map((message) => ({
+      ...message,
+      invite: message.inviteId ? (byId.get(message.inviteId) ?? null) : null,
+    }));
+  } catch {
+    return messages;
+  }
 }
 
 function communityError(
@@ -491,19 +544,36 @@ function buildFriendshipData(records: FriendshipRecord[], profiles: CommunityUse
   };
 }
 
-function buildConversations(viewerId: string, friends: FriendshipLink[], messages: DirectMessage[]): Conversation[] {
+function buildConversations(
+  viewerId: string,
+  friends: FriendshipLink[],
+  messages: DirectMessage[],
+  extraProfiles: CommunityUser[] = [],
+  acceptedInvitePeers: Set<string> = new Set(),
+): Conversation[] {
   const latestByPeer = new Map<string, DirectMessage>();
+  const friendByPeer = new Map(friends.map((friend) => [friend.user.id, friend]));
+  const profileByPeer = new Map(extraProfiles.map((user) => [user.id, user]));
   for (const message of messages) {
     const peer = message.senderId === viewerId ? message.recipientId : message.senderId;
     if (!latestByPeer.has(peer)) latestByPeer.set(peer, message);
   }
-  return friends
-    .map((friend) => {
-      const lastMessage = latestByPeer.get(friend.user.id) ?? null;
+  const peerIds = new Set<string>([...friendByPeer.keys(), ...latestByPeer.keys()]);
+  return Array.from(peerIds)
+    .map((peerId) => {
+      const friendship = friendByPeer.get(peerId);
+      const friend = friendship?.user ?? profileByPeer.get(peerId) ?? unknownUser(peerId);
+      const lastMessage = latestByPeer.get(peerId) ?? null;
       const unread = messages.filter(
-        (message) => message.recipientId === viewerId && message.senderId === friend.user.id && message.readAt === null,
+        (message) => message.recipientId === viewerId && message.senderId === peerId && message.readAt === null,
       ).length;
-      return { friend: friend.user, friendshipId: friend.id, lastMessage, unread };
+      return {
+        friend,
+        friendshipId: friendship?.id ?? '',
+        lastMessage,
+        unread,
+        canChat: Boolean(friendship) || acceptedInvitePeers.has(peerId),
+      };
     })
     .sort((a, b) => {
       const aTime = a.lastMessage?.createdAt ?? '';
@@ -688,6 +758,17 @@ function demoListDirectMessages(viewer: SessionUser, peerId: string): DirectMess
     .slice(-300);
 }
 
+function demoAcceptedInvitePeers(viewer: SessionUser): Set<string> {
+  const invites = readDemo<GameInvite[]>('yqj-demo-game-invites-v1') ?? [];
+  const ids = new Set<string>();
+  for (const invite of invites) {
+    if (invite.status !== 'accepted') continue;
+    if (invite.hostId === viewer.id) ids.add(invite.inviteeId);
+    if (invite.inviteeId === viewer.id) ids.add(invite.hostId);
+  }
+  return ids;
+}
+
 function demoSendDirectMessage(viewer: SessionUser, peerId: string, body: string): DirectMessage {
   const snapshot = loadDemo(viewer);
   const isFriend = snapshot.friends.some(
@@ -696,7 +777,9 @@ function demoSendDirectMessage(viewer: SessionUser, peerId: string, body: string
       ((item.requesterId === viewer.id && item.addresseeId === peerId) ||
         (item.requesterId === peerId && item.addresseeId === viewer.id)),
   );
-  if (!isFriend) throw new Error('只有互为好友才能发送私信。');
+  if (!isFriend && !demoAcceptedInvitePeers(viewer).has(peerId)) {
+    throw new Error('只有互为好友或接受过球局邀请才能发送私信。');
+  }
   const message: DirectMessage = {
     id: `demo-message-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     senderId: viewer.id,
@@ -704,6 +787,8 @@ function demoSendDirectMessage(viewer: SessionUser, peerId: string, body: string
     body: body.trim(),
     createdAt: new Date().toISOString(),
     readAt: null,
+    kind: 'text',
+    inviteId: null,
   };
   writeDemo(DEMO_MESSAGES_KEY, [...snapshot.messages, message]);
   return message;
@@ -851,7 +936,13 @@ export async function getCommunityBadges(viewer: SessionUser): Promise<Community
   } catch {
     friendRequests = 0;
   }
-  return { comments, friendRequests };
+  let gameInvites: number;
+  try {
+    gameInvites = await countPendingIncomingInvites(viewer);
+  } catch {
+    gameInvites = 0;
+  }
+  return { comments, friendRequests, gameInvites };
 }
 
 export async function createForumPost(viewer: SessionUser, sport: SportId, title: string, body: string): Promise<void> {
@@ -1090,7 +1181,7 @@ export async function listConversations(viewer: SessionUser): Promise<Conversati
     const snapshot = loadDemo(viewer);
     const data = demoListFriendships(viewer);
     const messages = snapshot.messages.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return buildConversations(viewer.id, data.friends, messages);
+    return buildConversations(viewer.id, data.friends, messages, snapshot.users, await listAcceptedInvitePeers(viewer));
   }
   const friendships = await listFriendships(viewer);
   const { data, error } = await client
@@ -1100,13 +1191,32 @@ export async function listConversations(viewer: SessionUser): Promise<Conversati
     .order('created_at', { ascending: false })
     .limit(500);
   if (error) throw communityError(error, '私信加载失败');
-  const messages = ((data ?? []) as unknown as RawDirectMessage[]).map(mapDirectMessage);
-  return buildConversations(viewer.id, friendships.friends, messages);
+  const messages = await attachInvites(((data ?? []) as unknown as RawDirectMessage[]).map(mapDirectMessage));
+  const friendIds = new Set(friendships.friends.map((friend) => friend.user.id));
+  const missingPeerIds = Array.from(
+    new Set(
+      messages
+        .map((message) => (message.senderId === viewer.id ? message.recipientId : message.senderId))
+        .filter((peerId) => !friendIds.has(peerId)),
+    ),
+  );
+  let extraProfiles: CommunityUser[] = [];
+  if (missingPeerIds.length > 0) {
+    const { data: profileData } = await client.from('profiles').select(USER_COLUMNS).in('id', missingPeerIds);
+    extraProfiles = ((profileData ?? []) as unknown as RawCommunityUser[]).map(mapProfileRow);
+  }
+  return buildConversations(
+    viewer.id,
+    friendships.friends,
+    messages,
+    extraProfiles,
+    await listAcceptedInvitePeers(viewer),
+  );
 }
 
 export async function listDirectMessages(viewer: SessionUser, peerId: string): Promise<DirectMessage[]> {
   const client = cloudClient();
-  if (!client) return demoListDirectMessages(viewer, peerId);
+  if (!client) return attachInvites(demoListDirectMessages(viewer, peerId));
   const { data, error } = await client
     .from('direct_messages')
     .select(MESSAGE_COLUMNS)
@@ -1116,7 +1226,7 @@ export async function listDirectMessages(viewer: SessionUser, peerId: string): P
     .order('created_at', { ascending: true })
     .limit(300);
   if (error) throw communityError(error, '私信加载失败');
-  return ((data ?? []) as unknown as RawDirectMessage[]).map(mapDirectMessage);
+  return attachInvites(((data ?? []) as unknown as RawDirectMessage[]).map(mapDirectMessage));
 }
 
 export async function sendDirectMessage(viewer: SessionUser, peerId: string, body: string): Promise<DirectMessage> {
@@ -1138,7 +1248,7 @@ export async function sendDirectMessage(viewer: SessionUser, peerId: string, bod
       throw communityError(error, '发送私信失败');
     }
     if (error.code === '42501' || /row-level security/i.test(error.message)) {
-      throw new Error('只有互为好友才能发送私信。');
+      throw new Error('只有互为好友或接受过球局邀请才能发送私信。');
     }
     throw communityError(error, '发送私信失败');
   }

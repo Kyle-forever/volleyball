@@ -20,6 +20,7 @@ interface GameDetailsProps {
   manage?: (game: Game, action: GameManagementAction) => Promise<void>;
   forecast: HourlySeries | null;
   onJoin: (game: Game, positions: PositionId[]) => void;
+  onSmartFill?: () => void;
 }
 
 export default function GameDetails({
@@ -33,6 +34,7 @@ export default function GameDetails({
   onJoin,
   onLeave,
   manage,
+  onSmartFill,
 }: GameDetailsProps) {
   const [positions, setPositions] = useState<PositionId[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -61,6 +63,15 @@ export default function GameDetails({
   const closed = game.status !== 'open' && !full;
   const canManage = manage && userId === game.hostId && (game.status === 'open' || game.status === 'full');
   const needsPositions = sport === 'volleyball' && !joined && !full && !closed;
+  const canSmartFill = Boolean(
+    onSmartFill &&
+    userId === game.hostId &&
+    sport === 'volleyball' &&
+    game.status === 'open' &&
+    !full &&
+    !closed &&
+    new Date(game.startsAt).getTime() > Date.now(),
+  );
   const estimate = estimateFeasibility({
     sport,
     target: game.maxPlayers,
@@ -166,6 +177,14 @@ export default function GameDetails({
             <a className="game-detail-link" href={'#game=' + encodeURIComponent(game.id) + '&chat=1'}>
               局内聊天 →
             </a>
+          </div>
+        )}
+        {canSmartFill && (
+          <div className="game-chat-entry game-smart-fill-entry">
+            <button type="button" className="btn primary" onClick={onSmartFill}>
+              AI 智能补人
+            </button>
+            <small>按位置缺口、可约时段和好友关系推荐球友，并通过私信发送邀请。</small>
           </div>
         )}
 

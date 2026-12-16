@@ -15,6 +15,7 @@ interface HeaderProps {
   onHome?: () => void;
   friendRequests?: number;
   commentNotifications?: number;
+  gameInvites?: number;
 }
 
 export function Header({
@@ -30,6 +31,7 @@ export function Header({
   onHome,
   friendRequests = 0,
   commentNotifications = 0,
+  gameInvites = 0,
 }: HeaderProps) {
   return (
     <header className="top">
@@ -53,6 +55,11 @@ export function Header({
             {friendRequests > 0 && (
               <span className="link-badge" aria-label={`${friendRequests} 条好友申请`}>
                 {friendRequests > 99 ? '99+' : friendRequests}
+              </span>
+            )}
+            {gameInvites > 0 && (
+              <span className="link-badge" aria-label={`${gameInvites} 条球局邀请`}>
+                {gameInvites > 99 ? '99+' : gameInvites}
               </span>
             )}
           </button>

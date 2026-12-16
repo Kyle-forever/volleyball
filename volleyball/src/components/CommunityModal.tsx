@@ -41,12 +41,14 @@ import {
   type UserSearchResult,
 } from '../data/community';
 import type { SessionUser } from '../data/games';
+import { InviteMessageCard } from './InviteMessageCard';
 
 interface CommunityModalProps {
   user: SessionUser;
   onClose: () => void;
   view?: 'community' | 'friends';
   onBadgesChange?: () => void;
+  onGameChanged?: () => void;
 }
 
 type CommunityTab = 'forum' | 'friends' | 'messages';
@@ -55,12 +57,22 @@ export function FriendsModal({
   user,
   onClose,
   onBadgesChange,
+  onGameChanged,
 }: {
   user: SessionUser;
   onClose: () => void;
   onBadgesChange?: () => void;
+  onGameChanged?: () => void;
 }) {
-  return <CommunityModal user={user} onClose={onClose} view="friends" onBadgesChange={onBadgesChange} />;
+  return (
+    <CommunityModal
+      user={user}
+      onClose={onClose}
+      view="friends"
+      onBadgesChange={onBadgesChange}
+      onGameChanged={onGameChanged}
+    />
+  );
 }
 
 function errorMessage(error: unknown): string {
@@ -102,7 +114,13 @@ function friendStateLabel(state: UserSearchResult['state']): string {
   return '尚未添加';
 }
 
-export function CommunityModal({ user, onClose, view = 'community', onBadgesChange }: CommunityModalProps) {
+export function CommunityModal({
+  user,
+  onClose,
+  view = 'community',
+  onBadgesChange,
+  onGameChanged,
+}: CommunityModalProps) {
   const isFriendsView = view === 'friends';
   const [tab, setTab] = useState<CommunityTab>(isFriendsView ? 'friends' : 'forum');
 
@@ -138,6 +156,7 @@ export function CommunityModal({ user, onClose, view = 'community', onBadgesChan
   const [conversationsLoading, setConversationsLoading] = useState(true);
   const [conversationsError, setConversationsError] = useState<string | null>(null);
   const [activePeer, setActivePeer] = useState<CommunityUser | null>(null);
+  const [activeCanChat, setActiveCanChat] = useState(true);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
@@ -390,8 +409,9 @@ export function CommunityModal({ user, onClose, view = 'community', onBadgesChan
     }
   }
 
-  function handleOpenConversation(friend: CommunityUser) {
+  function handleOpenConversation(friend: CommunityUser, canChat = true) {
     setActivePeer(friend);
+    setActiveCanChat(canChat);
     setMessages([]);
     setMessagesError(null);
     setMessageDraft('');
@@ -403,6 +423,10 @@ export function CommunityModal({ user, onClose, view = 'community', onBadgesChan
     event.preventDefault();
     if (!activePeer) return;
     setMessageSendError(null);
+    if (!activeCanChat) {
+      setMessageSendError('接受对方球局邀请后，才能继续发送私信。');
+      return;
+    }
     const invalid = validateCommunityMessage(messageDraft);
     if (invalid) {
       setMessageSendError(invalid);
@@ -419,6 +443,19 @@ export function CommunityModal({ user, onClose, view = 'community', onBadgesChan
     } finally {
       setMessageSending(false);
     }
+  }
+
+  async function handleInviteChanged() {
+    if (activePeer) {
+      try {
+        setMessages(await listDirectMessages(user, activePeer.id));
+      } catch {
+        /* 邀请状态刷新失败时仍刷新会话列表 */
+      }
+    }
+    await refreshConversations();
+    onBadgesChange?.();
+    onGameChanged?.();
   }
 
   const incomingCount = friendsData?.incoming.length ?? 0;
@@ -939,33 +976,54 @@ export function CommunityModal({ user, onClose, view = 'community', onBadgesChan
                     )}
                     {messages.map((message) => {
                       const mine = message.senderId === user.id;
+                      if (message.kind === 'game_invite' && message.invite) {
+                        return (
+                          <div
+                            key={message.id}
+                            className={`community-bubble community-bubble--invite${mine ? ' is-mine' : ''}`}
+                          >
+                            <InviteMessageCard
+                              user={user}
+                              invite={message.invite}
+                              note={message.body}
+                              onChanged={() => void handleInviteChanged()}
+                              onAccepted={() => setActiveCanChat(true)}
+                            />
+                          </div>
+                        );
+                      }
                       return (
                         <div key={message.id} className={`community-bubble${mine ? ' is-mine' : ''}`}>
                           <p>{message.body}</p>
+                          {message.kind === 'game_invite' && <small>邀请已无法查看</small>}
                           <span>{formatCommunityTime(message.createdAt)}</span>
                         </div>
                       );
                     })}
                   </div>
-                  <form className="community-message-form" onSubmit={(event) => void handleSendMessage(event)}>
-                    <textarea
-                      className="community-textarea"
-                      aria-label="私信内容"
-                      placeholder="输入私信内容，最多 500 字…"
-                      maxLength={COMMUNITY_MESSAGE_MAX}
-                      rows={2}
-                      value={messageDraft}
-                      onChange={(event) => setMessageDraft(event.target.value)}
-                    />
-                    <button type="submit" className="btn primary" disabled={messageSending}>
-                      {messageSending ? '发送中…' : '发送私信'}
-                    </button>
-                  </form>
+                  {activeCanChat ? (
+                    <form className="community-message-form" onSubmit={(event) => void handleSendMessage(event)}>
+                      <textarea
+                        className="community-textarea"
+                        aria-label="私信内容"
+                        placeholder="输入私信内容，最多 500 字…"
+                        maxLength={COMMUNITY_MESSAGE_MAX}
+                        rows={2}
+                        value={messageDraft}
+                        onChange={(event) => setMessageDraft(event.target.value)}
+                      />
+                      <button type="submit" className="btn primary" disabled={messageSending}>
+                        {messageSending ? '发送中…' : '发送私信'}
+                      </button>
+                    </form>
+                  ) : (
+                    <p className="community-note">接受对方球局邀请后，就可以继续发送私信。</p>
+                  )}
                   {messageSendError && <p className="community-error">{messageSendError}</p>}
                 </>
               ) : (
                 <>
-                  <p className="community-note">只有互为好友才能发送私信，消息只有你和对方可见。</p>
+                  <p className="community-note">只有互为好友或接受过球局邀请，才能发送私信，消息只有你和对方可见。</p>
                   {conversationsError && (
                     <div className="community-error-block">
                       <p className="community-error">{conversationsError}</p>
@@ -978,7 +1036,7 @@ export function CommunityModal({ user, onClose, view = 'community', onBadgesChan
                     <p className="community-loading">正在加载私信…</p>
                   )}
                   {!conversationsLoading && !conversationsError && conversations.length === 0 && (
-                    <p className="community-empty">还没有好友，先去「球友」添加好友吧。</p>
+                    <p className="community-empty">还没有好友或私信，先去「球友」添加好友吧。</p>
                   )}
                   <div className="community-conversations">
                     {conversations.map((item) => (
@@ -986,7 +1044,7 @@ export function CommunityModal({ user, onClose, view = 'community', onBadgesChan
                         key={item.friend.id}
                         type="button"
                         className="community-conversation"
-                        onClick={() => handleOpenConversation(item.friend)}
+                        onClick={() => handleOpenConversation(item.friend, item.canChat)}
                       >
                         <Avatar user={item.friend} />
                         <span className="community-conversation-text">

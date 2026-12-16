@@ -32,10 +32,11 @@
 | 自定义场地数量 | 草稿与发布支持设置最多同时开 1—6 块场地，超出命名球场的部分按虚拟槽位排轮换 | `src/domain/draft.ts`、`src/domain/plan.ts`、`src/components/Planner.tsx`     |
 | 个人中心       | 从“我的”或右上角头像进入，查看我发起/我报名的球局统计与列表，编辑昵称、水平和位置偏好，上传头像与背景图 | `src/components/ProfileCenter.tsx`、`src/domain/profile.ts`、`src/data/games.ts` |
 | 球友社区与球友 | 顶部“社区”进入论坛发帖/评论/点赞，支持查看我的帖子和搜索帖子；顶部“球友”进入球友搜索、好友申请与私信；顶部“球友/社区”显示好友申请与评论消息提醒 | `src/components/CommunityModal.tsx`、`src/domain/community.ts`、`src/data/community.ts` |
+| AI 智能补人    | 排球球局房主按位置缺口、可约时段、好友关系、水平和历史活跃获得可解释推荐；发送球局邀请卡片，接受后自动报名并可继续私信 | `src/domain/smartFill.ts`、`src/data/smartFill.ts`、`src/components/SmartFillModal.tsx` |
 
 ## 多运动版上线
 
-1. 在已有的 Supabase 项目中按顺序执行 `supabase/migrations/` 下所有迁移（`202612150001_multi_sport.sql`、`202612150003_*.sql`、`202612150004_multi_position_signup.sql`、`202612150005_court_type.sql`、`202612150006_game_host_controls.sql`、`202612150007_username_login.sql`、`202612150008_*.sql`、`202612150009_profile_images.sql`、`202612150010_community.sql`、`202612150011_community_notifications.sql`）；或在全新项目中执行幂等的 `supabase/schema.sql` 与迁移，或直接执行 `supabase/setup.sql`。原有球局默认为排球，所有报名保留。
+1. 在已有的 Supabase 项目中按顺序执行 `supabase/migrations/` 下所有迁移（`202612150001_multi_sport.sql`、`202612150003_*.sql`、`202612150004_multi_position_signup.sql`、`202612150005_court_type.sql`、`202612150006_game_host_controls.sql`、`202612150007_username_login.sql`、`202612150008_*.sql`、`202612150009_profile_images.sql`、`202612150010_community.sql`、`202612150011_community_notifications.sql`、`202612160012_smart_fill_invites.sql`）；或在全新项目中执行幂等的 `supabase/schema.sql` 与迁移，或直接执行 `supabase/setup.sql`。原有球局默认为排球，所有报名保留。
 2. 用 `supabase/functions/parse-intent/index.ts` 更新 Edge Function，使大模型提示覆盖六种运动、多位置报名与自定义场地数量。沿用现有 Secrets 和鉴权配置。
 3. 在 GitHub Pages 部署此版本。新运动的场地名称由创建者填写，排球仍使用原来的三个场地。
 
@@ -60,6 +61,14 @@
 - 论坛支持在「全部帖子 / 我的帖子」之间切换，并可按标题、正文或作者搜索帖子（在当前已加载的帖子中筛选）。
 - 顶部“球友”显示待处理的好友申请数量，“社区”显示自己帖子收到的未读评论数量；社区弹窗里的“评论消息”区会列出最近评论，打开后自动标记为已读。
 - 评论已读状态存放在 `community_comment_reads` 表，需要先执行迁移 `202612150011_community_notifications.sql`；若提示消息提醒尚未启用，就是尚未执行该迁移。
+
+### AI 智能补人与球局邀请说明
+
+- 首版仅支持排球球局。房主在未满员、未开局且尚未开始的球局详情中点击「AI 智能补人」，系统根据位置缺口、明确标记的可约时段、好友关系、水平和历史活跃给出可解释推荐；历史活跃时段只给弱参考，不会冒充“有空”。
+- 推荐完全由确定性规则评分，不调用大模型；每条推荐展示分数档位和匹配依据，房主可自行选择是否邀请。
+- 在个人中心「球友提醒」一栏可开启「接收球局邀请」并勾选每周上午/下午/晚上可约时段；未开启的球友不会被推荐或邀请。
+- 发送邀请后会在私信中生成邀请卡片；对方可接受（自动报名球局，由 RPC 处理满员与并发）或填写原因拒绝，房主可撤回未回复的邀请，24 小时未处理自动过期。接受过邀请的双方即使不是好友也可继续私信。
+- 需要先在 Supabase SQL Editor 执行 `supabase/migrations/202612160012_smart_fill_invites.sql`；若提示智能补人或球局邀请尚未启用，就是尚未执行该迁移。
 
 ### 本地动作复盘说明
 
@@ -162,11 +171,13 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 - `friendships`：好友申请与好友关系；
 - `direct_messages`：好友私信与已读时间；
 - `community_comment_reads`：当前用户最后一次查看评论消息的时间；
+- `game_invites`：球局邀请（房主、被邀请人、位置、匹配依据、状态与过期时间）；
+- `profiles.accepts_game_invites` / `profiles.availability_slots`：接收邀请开关与可约时段；
 - `join_game()`：`select ... for update` 锁行，保证并发报名不超员。
 
 ## 测试与质量
 
-- 93 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选与首屏渲染；
+- 106 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选、智能补人规则、可约时段校验与首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 
@@ -191,7 +202,7 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 
 ```text
 src/
-  components/   展示组件（Header / WeatherCard / GameList / Planner / PlanView / AuthModal / ProfileCenter / CommunityModal）
+  components/   展示组件（Header / WeatherCard / GameList / Planner / PlanView / AuthModal / ProfileCenter / CommunityModal / SmartFillModal / InviteMessageCard）
   domain/       纯函数领域层（types / draft / plan / weather / intent / diff）+ 测试
   data/         Supabase、Open-Meteo、意图解析适配与本地兜底
   services/     浏览器本地姿态识别服务（MediaPipe 抽帧）

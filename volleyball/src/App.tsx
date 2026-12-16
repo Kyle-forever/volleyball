@@ -55,6 +55,9 @@ const CommunityModal = lazy(() =>
 const FriendsModal = lazy(() =>
   import('./components/CommunityModal').then((module) => ({ default: module.FriendsModal })),
 );
+const SmartFillModal = lazy(() =>
+  import('./components/SmartFillModal').then((module) => ({ default: module.SmartFillModal })),
+);
 
 interface OverlayRect {
   top: number;
@@ -97,7 +100,8 @@ export default function App() {
   const [communityOpen, setCommunityOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [poseOpen, setPoseOpen] = useState(false);
-  const [badges, setBadges] = useState<CommunityBadges>({ comments: 0, friendRequests: 0 });
+  const [smartFillId, setSmartFillId] = useState<string | null>(null);
+  const [badges, setBadges] = useState<CommunityBadges>({ comments: 0, friendRequests: 0, gameInvites: 0 });
   const [toast, setToast] = useState('');
   const [coords, setCoords] = useState<Coords | null>(null);
   const [locating, setLocating] = useState(false);
@@ -111,13 +115,13 @@ export default function App() {
 
   const refreshCommunityBadges = useCallback(async () => {
     if (!user) {
-      setBadges({ comments: 0, friendRequests: 0 });
+      setBadges({ comments: 0, friendRequests: 0, gameInvites: 0 });
       return;
     }
     try {
       setBadges(await getCommunityBadges(user));
     } catch {
-      setBadges({ comments: 0, friendRequests: 0 });
+      setBadges({ comments: 0, friendRequests: 0, gameInvites: 0 });
     }
   }, [user]);
 
@@ -127,7 +131,7 @@ export default function App() {
 
   useEffect(() => {
     if (!user) {
-      setBadges({ comments: 0, friendRequests: 0 });
+      setBadges({ comments: 0, friendRequests: 0, gameInvites: 0 });
       return;
     }
     void refreshCommunityBadges();
@@ -695,6 +699,7 @@ export default function App() {
   );
 
   const detailGame = games.find((game) => game.id === detailId) ?? null;
+  const smartFillGame = games.find((game) => game.id === smartFillId) ?? null;
   const detailView = (
     <>
       {detailId && gameRoute.chat && (
@@ -724,6 +729,7 @@ export default function App() {
             manage={mode === 'cloud' ? handleManage : undefined}
             forecast={series}
             onJoin={(game, positions) => void handleJoin(game, positions)}
+            onSmartFill={user && detailId ? () => setSmartFillId(detailId) : undefined}
           />
         </Suspense>
       )}
@@ -761,6 +767,7 @@ export default function App() {
     onProfile: handleOpenProfile,
     friendRequests: user ? badges.friendRequests : 0,
     commentNotifications: user ? badges.comments : 0,
+    gameInvites: user ? badges.gameInvites : 0,
   };
   const overlayStyle = selectedSport
     ? ({
@@ -925,6 +932,7 @@ export default function App() {
             user={user}
             onClose={() => setCommunityOpen(false)}
             onBadgesChange={handleBadgesChange}
+            onGameChanged={() => void loadGames()}
           />
         </Suspense>
       )}
@@ -940,6 +948,7 @@ export default function App() {
             user={user}
             onClose={() => setFriendsOpen(false)}
             onBadgesChange={handleBadgesChange}
+            onGameChanged={() => void loadGames()}
           />
         </Suspense>
       )}
@@ -968,6 +977,26 @@ export default function App() {
           }
         >
           <PoseReviewModal onClose={() => setPoseOpen(false)} />
+        </Suspense>
+      )}
+      {smartFillGame && user && (
+        <Suspense
+          fallback={
+            <div className="modal-back">
+              <p className="game-detail">正在加载智能补人…</p>
+            </div>
+          }
+        >
+          <SmartFillModal
+            user={user}
+            game={smartFillGame}
+            games={games}
+            onClose={() => setSmartFillId(null)}
+            onChanged={() => {
+              handleBadgesChange();
+              void loadGames();
+            }}
+          />
         </Suspense>
       )}
       <Toast message={toast} />

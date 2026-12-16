@@ -1,4 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
+import {
+  PERIODS,
+  PERIOD_LABELS,
+  WEEKDAY_LABELS,
+  toggleAvailabilitySlot,
+  type AvailabilitySlot,
+  type AvailabilityPeriod,
+} from '../domain/availability';
 import { formatDayTime } from '../domain/draft';
 import type { ProfileImageKind } from '../domain/image';
 import { myGameRole, partitionMyGames, validateNickname, type MyGameRole } from '../domain/profile';
@@ -14,6 +22,7 @@ import {
 import {
   getProfile,
   updateProfile,
+  updateInvitePreferences,
   updateProfileImages,
   type DataMode,
   type Game,
@@ -66,6 +75,8 @@ export function ProfileCenter({
   const [skillLevel, setSkillLevel] = useState<SkillLevel>('casual');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(user.avatarUrl ?? null);
   const [coverUrl, setCoverUrl] = useState<string | null>(user.coverUrl ?? null);
+  const [acceptsGameInvites, setAcceptsGameInvites] = useState(false);
+  const [availabilitySlots, setAvailabilitySlots] = useState<AvailabilitySlot[]>([]);
   const [imageUploading, setImageUploading] = useState<ProfileImageKind | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -88,6 +99,8 @@ export function ProfileCenter({
         setSkillLevel(next.skillLevel);
         setAvatarUrl(next.avatarUrl);
         setCoverUrl(next.coverUrl);
+        setAcceptsGameInvites(next.acceptsGameInvites);
+        setAvailabilitySlots(next.availabilitySlots);
       })
       .catch((cause) => {
         if (cancelled) return;
@@ -127,15 +140,24 @@ export function ProfileCenter({
     setError('');
     setMessage('');
     try {
-      const next = await updateProfile(user, { nickname, preferredPositions: positions, skillLevel });
+      await updateProfile(user, { nickname, preferredPositions: positions, skillLevel });
+      const next = await updateInvitePreferences(user, { acceptsGameInvites, availabilitySlots });
       setProfile(next);
       setNickname(next.nickname);
       setPositions(next.preferredPositions);
       setSkillLevel(next.skillLevel);
       setAvatarUrl(next.avatarUrl);
       setCoverUrl(next.coverUrl);
+      setAcceptsGameInvites(next.acceptsGameInvites);
+      setAvailabilitySlots(next.availabilitySlots);
       setMessage('资料已保存');
-      onProfileSaved({ ...user, preferredPositions: next.preferredPositions, name: next.nickname, avatarUrl: next.avatarUrl, coverUrl: next.coverUrl });
+      onProfileSaved({
+        ...user,
+        preferredPositions: next.preferredPositions,
+        name: next.nickname,
+        avatarUrl: next.avatarUrl,
+        coverUrl: next.coverUrl,
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '资料保存失败，请稍后重试');
     } finally {
@@ -454,6 +476,67 @@ export function ProfileCenter({
                     {POSITION_LABELS[id]}
                   </label>
                 ))}
+              </div>
+            </div>
+            <div className="field profile-invite-field">
+              球局邀请设置
+              <label className="profile-toggle">
+                <input
+                  type="checkbox"
+                  checked={acceptsGameInvites}
+                  onChange={(event) => {
+                    setAcceptsGameInvites(event.target.checked);
+                    setMessage('');
+                  }}
+                />
+                <span>
+                  <strong>接收球局邀请</strong>
+                  <small>开启后，球局发起人可在「智能补人」中邀请你；默认关闭。</small>
+                </span>
+              </label>
+              <div className="availability-picker">
+                <span className="profile-field-note">
+                  每周可约时段（可选，用于智能补人匹配参考，不会直接展示给其他球友）
+                </span>
+                <div className="availability-grid" role="group" aria-label="每周可约时段">
+                  {WEEKDAY_LABELS.map((day, dayIndex) => (
+                    <div className="availability-row" key={day}>
+                      <span className="availability-day">{day}</span>
+                      <div className="availability-periods">
+                        {PERIODS.map((period: AvailabilityPeriod) => {
+                          const key = `${dayIndex}-${period}` as AvailabilitySlot;
+                          const active = availabilitySlots.includes(key);
+                          return (
+                            <button
+                              key={period}
+                              type="button"
+                              className={`chip${active ? ' active' : ''}`}
+                              aria-pressed={active}
+                              onClick={() => {
+                                setAvailabilitySlots((current) => toggleAvailabilitySlot(current, dayIndex, period));
+                                setMessage('');
+                              }}
+                            >
+                              {PERIOD_LABELS[period]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {availabilitySlots.length > 0 && (
+                  <button
+                    type="button"
+                    className="community-link"
+                    onClick={() => {
+                      setAvailabilitySlots([]);
+                      setMessage('');
+                    }}
+                  >
+                    清空时段
+                  </button>
+                )}
               </div>
             </div>
             {error && (
