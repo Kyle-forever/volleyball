@@ -42,6 +42,7 @@ import {
 } from '../data/community';
 import type { SessionUser } from '../data/games';
 import { InviteMessageCard } from './InviteMessageCard';
+import { PublicProfileModal } from './PublicProfileModal';
 
 interface CommunityModalProps {
   user: SessionUser;
@@ -151,6 +152,7 @@ export function CommunityModal({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
+  const [profilePeer, setProfilePeer] = useState<{ user: CommunityUser; canChat: boolean } | null>(null);
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [conversationsLoading, setConversationsLoading] = useState(true);
@@ -794,6 +796,13 @@ export function CommunityModal({
                             </span>
                           </div>
                           <span className="community-state">{friendStateLabel(result.state)}</span>
+                          <button
+                            type="button"
+                            className="community-link"
+                            onClick={() => setProfilePeer({ user: result, canChat: result.state === 'friends' })}
+                          >
+                            主页
+                          </button>
                           {result.state === 'none' && (
                             <button
                               type="button"
@@ -852,6 +861,13 @@ export function CommunityModal({
                             </div>
                             <button
                               type="button"
+                              className="community-link"
+                              onClick={() => setProfilePeer({ user: link.user, canChat: false })}
+                            >
+                              主页
+                            </button>
+                            <button
+                              type="button"
                               className="btn primary"
                               disabled={friendActionId === 'busy'}
                               onClick={() => void runFriendAction(() => respondFriendRequest(user, link.id, true))}
@@ -885,6 +901,13 @@ export function CommunityModal({
                               <strong>{link.user.nickname}</strong>
                               <span>@{link.user.username}</span>
                             </div>
+                            <button
+                              type="button"
+                              className="community-link"
+                              onClick={() => setProfilePeer({ user: link.user, canChat: true })}
+                            >
+                              主页
+                            </button>
                             <button
                               type="button"
                               className="btn ghost"
@@ -928,6 +951,13 @@ export function CommunityModal({
                               <strong>{link.user.nickname}</strong>
                               <span>@{link.user.username}</span>
                             </div>
+                            <button
+                              type="button"
+                              className="community-link"
+                              onClick={() => setProfilePeer({ user: link.user, canChat: false })}
+                            >
+                              主页
+                            </button>
                             <span className="community-state">等待通过</span>
                             <button
                               type="button"
@@ -967,6 +997,13 @@ export function CommunityModal({
                       <strong>{activePeer.nickname}</strong>
                       <span>@{activePeer.username}</span>
                     </div>
+                    <button
+                      type="button"
+                      className="community-link"
+                      onClick={() => setProfilePeer({ user: activePeer, canChat: activeCanChat })}
+                    >
+                      主页
+                    </button>
                   </div>
                   {messagesError && <p className="community-error">{messagesError}</p>}
                   {messagesLoading && messages.length === 0 && <p className="community-loading">正在加载聊天记录…</p>}
@@ -1064,6 +1101,22 @@ export function CommunityModal({
           )}
         </div>
       </section>
+      {profilePeer && (
+        <PublicProfileModal
+          viewer={user}
+          target={profilePeer.user}
+          onClose={() => setProfilePeer(null)}
+          onMessage={
+            profilePeer.canChat
+              ? () => {
+                  const peer = profilePeer.user;
+                  setProfilePeer(null);
+                  handleOpenConversation(peer, true);
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 }

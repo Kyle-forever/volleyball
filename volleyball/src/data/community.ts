@@ -12,6 +12,8 @@ import {
   type FriendshipStatus,
 } from '../domain/community';
 import { isSport, type SportId } from '../domain/sports';
+import { normalizeProfilePositions, normalizeProfileSkill } from '../domain/profile';
+import type { PositionId, SkillLevel } from '../domain/types';
 import { dataMode, supabase, type SessionUser } from './games';
 import {
   countPendingIncomingInvites,
@@ -27,6 +29,17 @@ export interface CommunityUser {
   nickname: string;
   avatarUrl: string | null;
   skillLevel: string | null;
+}
+
+export interface PublicProfile {
+  user: CommunityUser;
+  coverUrl: string | null;
+  skillLevel: SkillLevel;
+  preferredPositions: PositionId[];
+  acceptsGameInvites: boolean;
+  hostedGames: number;
+  joinedGames: number;
+  forumPosts: number;
 }
 
 export interface ForumComment {
@@ -114,6 +127,12 @@ interface RawCommunityUser {
   nickname?: string | null;
   avatar_url?: string | null;
   skill_level?: string | null;
+}
+
+interface RawPublicProfile extends RawCommunityUser {
+  cover_url?: string | null;
+  preferred_positions?: unknown;
+  accepts_game_invites?: boolean | null;
 }
 
 interface RawForumComment {
@@ -1269,4 +1288,68 @@ export async function markConversationRead(viewer: SessionUser, peerId: string):
     .eq('recipient_id', viewer.id)
     .is('read_at', null);
   if (error) throw communityError(error, '更新已读状态失败');
+}
+
+const DEMO_PEER_POSITIONS: Record<string, PositionId[]> = {
+  'demo-lin': ['receiver', 'libero'],
+  'demo-mia': ['setter', 'outside'],
+  'demo-zhou': ['outside', 'flexible'],
+  'demo-ze': ['middle', 'opposite'],
+};
+
+function demoPublicProfile(viewer: SessionUser, targetId: string): PublicProfile {
+  const snapshot = loadDemo(viewer);
+  const target = snapshot.users.find((item) => item.id === targetId);
+  if (!target) throw new Error('找不到该球友。');
+  const games =
+    readDemo<Array<{ hostId?: string | null; registrations?: Array<{ playerId?: string }> }>>('yqj-demo-games-v1') ??
+    [];
+  return {
+    user: target,
+    coverUrl: null,
+    skillLevel: normalizeProfileSkill(target.skillLevel),
+    preferredPositions: DEMO_PEER_POSITIONS[targetId] ?? [],
+    acceptsGameInvites: true,
+    hostedGames: games.filter((game) => game.hostId === targetId).length,
+    joinedGames: games.filter((game) =>
+      (game.registrations ?? []).some((registration) => registration.playerId === targetId),
+    ).length,
+    forumPosts: snapshot.posts.filter((post) => post.authorId === targetId).length,
+  };
+}
+
+/** 读取球友公开主页：不返回可约时段等只属于本人的隐私设置。 */
+export async function getPublicProfile(viewer: SessionUser, targetId: string): Promise<PublicProfile> {
+  const client = cloudClient();
+  if (!client) return demoPublicProfile(viewer, targetId);
+  const [profileResult, hostedResult, joinedResult, postsResult] = await Promise.all([
+    client
+      .from('profiles')
+      .select('id,username,nickname,avatar_url,skill_level,cover_url,preferred_positions,accepts_game_invites')
+      .eq('id', targetId)
+      .maybeSingle(),
+    client
+      .from('games')
+      .select('id', { count: 'exact', head: true })
+      .eq('host_id', targetId)
+      .neq('status', 'cancelled'),
+    client.from('registrations').select('game_id', { count: 'exact', head: true }).eq('player_id', targetId),
+    client.from('forum_posts').select('id', { count: 'exact', head: true }).eq('author_id', targetId),
+  ]);
+  if (profileResult.error) throw communityError(profileResult.error, '球友主页加载失败');
+  if (hostedResult.error) throw communityError(hostedResult.error, '球友主页加载失败');
+  if (joinedResult.error) throw communityError(joinedResult.error, '球友主页加载失败');
+  if (postsResult.error) throw communityError(postsResult.error, '球友主页加载失败');
+  if (!profileResult.data) throw new Error('找不到该球友。');
+  const row = profileResult.data as unknown as RawPublicProfile;
+  return {
+    user: mapProfileRow(row),
+    coverUrl: typeof row.cover_url === 'string' && row.cover_url.trim() ? row.cover_url : null,
+    skillLevel: normalizeProfileSkill(row.skill_level),
+    preferredPositions: normalizeProfilePositions(row.preferred_positions),
+    acceptsGameInvites: Boolean(row.accepts_game_invites),
+    hostedGames: hostedResult.count ?? 0,
+    joinedGames: joinedResult.count ?? 0,
+    forumPosts: postsResult.count ?? 0,
+  };
 }

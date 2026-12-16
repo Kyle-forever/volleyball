@@ -172,19 +172,26 @@ export default function GameDetails({
           </div>
         </div>
 
-        {joined && (
-          <div className="game-chat-entry">
-            <a className="game-detail-link" href={'#game=' + encodeURIComponent(game.id) + '&chat=1'}>
-              局内聊天 →
-            </a>
-          </div>
-        )}
-        {canSmartFill && (
-          <div className="game-chat-entry game-smart-fill-entry">
-            <button type="button" className="btn primary" onClick={onSmartFill}>
-              AI 智能补人
-            </button>
-            <small>按位置缺口、可约时段和好友关系推荐球友，并通过私信发送邀请。</small>
+        {(joined || canSmartFill) && (
+          <div className="game-detail-tools">
+            {joined && (
+              <a className="game-detail-link game-chat-link" href={'#game=' + encodeURIComponent(game.id) + '&chat=1'}>
+                局内聊天 <span aria-hidden="true">→</span>
+              </a>
+            )}
+            {canSmartFill && (
+              <div className="game-smart-fill-entry">
+                <div className="game-smart-fill-copy">
+                  <strong>
+                    <span aria-hidden="true">✦</span> AI 智能补人
+                  </strong>
+                  <small>按位置缺口、可约时段和好友关系推荐球友，并通过私信发送邀请。</small>
+                </div>
+                <button type="button" className="btn primary" onClick={onSmartFill}>
+                  开始补人
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -198,17 +205,21 @@ export default function GameDetails({
                   {Array.from(player.name)[0] || '球'}
                 </span>
                 <span className="game-detail-player-name">{player.name}</span>
-                {player.playerId === game.hostId && <span className="game-detail-role">发起人</span>}
-                {player.playerId === userId && <span className="game-detail-role">我</span>}
-                {sport === 'volleyball' && (
-                  <span className="game-detail-role signup-position-summary">
-                    {player.positions?.length
-                      ? player.positions.map((position) => POSITION_LABELS[position]).join('、')
-                      : player.position
-                        ? POSITION_LABELS[player.position]
-                        : '未填位置'}
-                  </span>
-                )}
+                <span className="game-detail-player-tags">
+                  {player.playerId === game.hostId && (
+                    <span className="game-detail-role game-detail-role--host">发起人</span>
+                  )}
+                  {player.playerId === userId && <span className="game-detail-role">我</span>}
+                  {sport === 'volleyball' && (
+                    <span className="game-detail-role signup-position-summary">
+                      {player.positions?.length
+                        ? player.positions.map((position) => POSITION_LABELS[position]).join('、')
+                        : player.position
+                          ? POSITION_LABELS[player.position]
+                          : '未填位置'}
+                    </span>
+                  )}
+                </span>
               </li>
             ))}
           </ul>
