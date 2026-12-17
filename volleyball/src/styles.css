@@ -5199,3 +5199,359 @@ textarea:focus-visible {
     gap: 6px;
   }
 }
+
+/* AI 组局参谋：单列折叠分组 */
+.planner {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.planner-group {
+  --group-accent: #4f9566;
+  --group-tint: #edf5ef;
+  --group-border: #b8d1c0;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--group-accent);
+  border-radius: var(--radius);
+  background: var(--panel);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.planner-group--intent {
+  --group-accent: #3d7ea6;
+  --group-tint: #edf3f8;
+  --group-border: #b9cada;
+}
+
+.planner-group--conditions {
+  --group-accent: #4f9566;
+  --group-tint: #edf5ef;
+  --group-border: #b8d1c0;
+}
+
+.planner-group--prefs {
+  --group-accent: #8061ad;
+  --group-tint: #f2eef7;
+  --group-border: #cdc0de;
+}
+
+.planner-group--plan {
+  --group-accent: #c67b3d;
+  --group-tint: #fbf0e5;
+  --group-border: #debfa5;
+}
+
+.planner-group[open] {
+  border-color: var(--group-border);
+  box-shadow: var(--shadow);
+}
+
+.planner-group__head,
+.plan-fold__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.planner-group__head::-webkit-details-marker,
+.plan-fold__head::-webkit-details-marker {
+  display: none;
+}
+
+.planner-group__head::marker,
+.plan-fold__head::marker {
+  content: '';
+}
+
+.planner-group__head {
+  padding: 12px 16px;
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+  background: var(--group-tint);
+}
+
+.planner-group:not([open]) > .planner-group__head {
+  border-radius: calc(var(--radius) - 1px);
+}
+
+.planner-group[open] > .planner-group__head {
+  border-bottom: 1px solid var(--line);
+}
+
+.planner-group__head:hover {
+  background: color-mix(in srgb, var(--group-tint) 82%, var(--group-accent) 8%);
+}
+
+.planner-group__num {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--group-accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.planner-group__title {
+  flex: none;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.planner-group__summary {
+  min-width: 0;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.planner-group__chevron,
+.plan-fold__chevron {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 2px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.2s ease;
+}
+
+.planner-group[open] > .planner-group__head .planner-group__chevron,
+.plan-fold[open] > .plan-fold__head .plan-fold__chevron {
+  transform: rotate(45deg);
+}
+
+.planner-group__body {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+}
+
+.planner-group__body > * {
+  min-width: 0;
+}
+
+.planner-group--intent .intent {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.planner-group--intent .intent .btn {
+  justify-self: start;
+}
+
+.planner .intent textarea {
+  min-height: 80px;
+}
+
+.planner-subhead {
+  margin: 6px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--line);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.planner-subhead:not(:first-child) {
+  margin-top: 14px;
+}
+
+.planner .controls {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 0;
+}
+
+.planner .field-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.venue-field {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.venue-heading {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.venue-hint {
+  margin: 0;
+}
+
+.venue-locate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.planner .prefs {
+  margin-top: 0;
+}
+
+.planner-group--plan .plan {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.plan-summary {
+  margin-bottom: 12px;
+}
+
+.plan-summary-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.plan-summary-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.plan-summary-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.plan-summary-head .plan-badge {
+  margin-left: auto;
+}
+
+.plan-fold {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  margin-top: 10px;
+}
+
+.plan-fold__head {
+  padding: 10px 12px;
+}
+
+.plan-fold__title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.plan-fold__meta {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.plan-fold__body {
+  padding: 0 12px 12px;
+}
+
+.plan-fold__body .teams {
+  margin-top: 4px;
+}
+
+.plan-fold__body .rotation {
+  margin-top: 4px;
+}
+
+.plan-fold__body .reasons {
+  margin-bottom: 0;
+}
+
+.plan-fold__body .warnings {
+  margin-top: 10px;
+}
+
+.plan-fold__body .alternatives {
+  margin-top: 10px;
+}
+
+.plan-publish {
+  position: sticky;
+  bottom: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: 0 8px 20px #202b2614;
+  backdrop-filter: blur(6px);
+}
+
+.plan-publish__venue {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.plan-publish__venue strong {
+  color: var(--ink);
+}
+
+.plan-publish .btn.primary {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .planner-group__head {
+    gap: 8px;
+    padding: 11px 12px;
+  }
+
+  .planner-group__summary {
+    font-size: 11px;
+  }
+
+  .planner-group__body {
+    padding: 12px;
+  }
+
+  .planner .controls,
+  .planner .field-row {
+    grid-template-columns: 1fr;
+  }
+
+  .planner .prefs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .plan-summary-head .plan-badge {
+    margin-left: 0;
+  }
+
+  .plan-publish {
+    bottom: 8px;
+    padding: 10px 12px;
+  }
+}
