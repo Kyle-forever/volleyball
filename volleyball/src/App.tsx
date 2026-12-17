@@ -358,7 +358,7 @@ export default function App() {
           });
         }
       },
-      reduceMotion ? 0 : 360,
+      reduceMotion ? 0 : 300,
     );
   }, [closingSport, resetSportNavigation, selectedSport]);
 
