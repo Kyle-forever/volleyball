@@ -64,7 +64,7 @@ export function GameList({ games, coords = null, locating = false, onLocate, loc
   );
 
   return (
-    <section id="games">
+    <section id="games" className="games-panel">
       <div className="section-head">
         <div>
           <h2>{lockedSport ? `今晚附近的${SPORTS[lockedSport].label}球局` : '今晚附近的球局'}</h2>

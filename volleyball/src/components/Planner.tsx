@@ -120,12 +120,19 @@ export function Planner(props: PlannerProps) {
     <div className="planner">
       <details className="planner-group planner-group--intent">
         <summary className="planner-group__head">
-          <span className="planner-group__num">01</span>
-          <span className="planner-group__title">需求输入</span>
-          <span className="planner-group__summary" title={intentSummary}>
-            {intentSummary}
+          <span className="planner-group__bar">
+            <span className="planner-group__num">01</span>
+            <span className="planner-group__title">需求输入</span>
+            <span className="planner-group__chevron" aria-hidden="true" />
           </span>
-          <span className="planner-group__chevron" aria-hidden="true" />
+          <span className="planner-group__meta">
+            <span className="planner-group__intro">
+              用一句话描述时间、人数和想怎么打，AI 会帮你整理成组局条件。
+            </span>
+            <span className="planner-group__status" title={intentSummary}>
+              {intentSummary}
+            </span>
+          </span>
         </summary>
         <div className="planner-group__body">
           <div className="intent">
@@ -177,12 +184,19 @@ export function Planner(props: PlannerProps) {
 
       <details className="planner-group planner-group--conditions">
         <summary className="planner-group__head">
-          <span className="planner-group__num">02</span>
-          <span className="planner-group__title">组局条件</span>
-          <span className="planner-group__summary" title={conditionSummary}>
-            {conditionSummary}
+          <span className="planner-group__bar">
+            <span className="planner-group__num">02</span>
+            <span className="planner-group__title">组局条件</span>
+            <span className="planner-group__chevron" aria-hidden="true" />
           </span>
-          <span className="planner-group__chevron" aria-hidden="true" />
+          <span className="planner-group__meta">
+            <span className="planner-group__intro">
+              确认时间、人数、场地和到场位置，方案会按这些条件生成。
+            </span>
+            <span className="planner-group__status" title={conditionSummary}>
+              {conditionSummary}
+            </span>
+          </span>
         </summary>
         <div className="planner-group__body">
           <h4 className="planner-subhead">基础信息</h4>
@@ -343,12 +357,17 @@ export function Planner(props: PlannerProps) {
 
       <details className="planner-group planner-group--prefs">
         <summary className="planner-group__head">
-          <span className="planner-group__num">03</span>
-          <span className="planner-group__title">分配偏好（可选）</span>
-          <span className="planner-group__summary" title={prefsSummary}>
-            {prefsSummary}
+          <span className="planner-group__bar">
+            <span className="planner-group__num">03</span>
+            <span className="planner-group__title">分配偏好（可选）</span>
+            <span className="planner-group__chevron" aria-hidden="true" />
           </span>
-          <span className="planner-group__chevron" aria-hidden="true" />
+          <span className="planner-group__meta">
+            <span className="planner-group__intro">按水平或位置偏好微调分队，不填也可以。</span>
+            <span className="planner-group__status" title={prefsSummary}>
+              {prefsSummary}
+            </span>
+          </span>
         </summary>
         <div className="planner-group__body">
           <h4 className="planner-subhead">水平结构</h4>
@@ -405,12 +424,17 @@ export function Planner(props: PlannerProps) {
 
       <details className="planner-group planner-group--plan">
         <summary className="planner-group__head">
-          <span className="planner-group__num">04</span>
-          <span className="planner-group__title">方案与发布</span>
-          <span className="planner-group__summary" title={planSummary}>
-            {planSummary}
+          <span className="planner-group__bar">
+            <span className="planner-group__num">04</span>
+            <span className="planner-group__title">方案与发布</span>
+            <span className="planner-group__chevron" aria-hidden="true" />
           </span>
-          <span className="planner-group__chevron" aria-hidden="true" />
+          <span className="planner-group__meta">
+            <span className="planner-group__intro">查看分队、轮换和调整说明，确认后发布球局。</span>
+            <span className="planner-group__status" title={planSummary}>
+              {planSummary}
+            </span>
+          </span>
         </summary>
         <div className="planner-group__body">
           <PlanView

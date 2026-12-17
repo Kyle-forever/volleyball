@@ -890,24 +890,6 @@ export default function App() {
               />
             )}
 
-            <section className="lower">
-              <div
-                className="tile"
-                role="button"
-                tabIndex={0}
-                onClick={() => document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' })}
-                onKeyDown={(event) =>
-                  event.key === 'Enter' && document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' })
-                }
-              >
-                <div>
-                  <h3>还没找到合适的局？</h3>
-                  <p>选时间、场地和人数，叫上附近球友</p>
-                </div>
-                <span className="arrow">＋</span>
-              </div>
-            </section>
-
             <footer className="footer">
               <span>野球局 · 把一句约球想法变成一场打得成的球</span>
               <span>天气来自 Open-Meteo；球局数据来自 {mode === 'cloud' ? 'Supabase' : '本地演示存储'}</span>
