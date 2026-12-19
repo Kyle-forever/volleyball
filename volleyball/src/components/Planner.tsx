@@ -6,9 +6,11 @@ import type { IntentResult } from '../domain/intent';
 import { SPORTS, isRacketSport, minPlayers, sportCourtLabel, type SportId, type RacketFormat } from '../domain/sports';
 import { COURTS, POSITIONS, SKILL_LABELS, type CourtId, type Draft, type Plan, type SkillLevel } from '../domain/types';
 import type { WeatherAssessment } from '../domain/weather';
+import type { CourtControls } from './TacticalCourt';
 import { PlanView } from './PlanView';
 
 interface PlannerProps {
+  court: CourtControls;
   draft: Draft;
   onChange: (patch: Partial<Draft>) => void;
   intent: IntentResult | null;
@@ -438,6 +440,7 @@ export function Planner(props: PlannerProps) {
         </summary>
         <div className="planner-group__body">
           <PlanView
+            court={props.court}
             plan={plan}
             draft={draft}
             assessment={assessment}

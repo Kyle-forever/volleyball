@@ -1,0 +1,122 @@
+import type { PlayerInput, Plan, TeamAssignment, PositionId } from './types';
+import { averageSkill, roleCounts, hashSignature } from './plan';
+
+type Roster = PlayerInput[];
+export function gaps(players: Roster) {
+  const setters = players.filter((p) => p.positions.includes('setter'));
+  const defense = players.filter((p) => p.positions.includes('receiver') || p.positions.includes('libero'));
+  const result: string[] = [];
+  if (!setters.length) result.push('二传');
+  if (!defense.some((d) => !setters.length || setters.some((s) => s.id !== d.id))) result.push('一传 / 自由人');
+  return result;
+}
+
+export function applyTeams(plan: Plan, rosters: Roster[]): Plan {
+  const teams = plan.teams.map((team, i) => ({
+    ...team,
+    players: rosters[i],
+    averageSkill: Number(averageSkill(rosters[i]).toFixed(1)),
+    roleCounts: roleCounts(rosters[i]),
+  }));
+  const reasons = [...plan.reasons];
+  reasons[3] = '当前分队 · ' + teams.map((t) => t.label + '平均 ' + t.averageSkill).join('，');
+  return {
+    ...plan,
+    teams,
+    reasons,
+    signature: hashSignature(JSON.stringify(rosters.map((r) => r.map((p) => [p.id, p.skill])))),
+  };
+}
+
+export function swap(teams: TeamAssignment[], a: string, b: string) {
+  const rows = teams.map((t) => t.players.slice());
+  const left = rows.find((r) => r.some((p) => p.id === a)),
+    right = rows.find((r) => r.some((p) => p.id === b));
+  if (left && right) {
+    const i = left.findIndex((p) => p.id === a),
+      j = right.findIndex((p) => p.id === b);
+    [left[i], right[j]] = [right[j], left[i]];
+  }
+  return rows;
+}
+
+export function shuffle(teams: TeamAssignment[]) {
+  const pool = teams.flatMap((t) => t.players);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const rows = teams.map((t) => pool.splice(0, t.players.length));
+  if (rows.every((r, i) => r.every((p) => teams[i].players.includes(p))) && rows[0]?.length && rows[1]?.length) {
+    [rows[0][0], rows[1][0]] = [rows[1][0], rows[0][0]];
+  }
+  return rows;
+}
+
+// 每次只接受降低两队综合代价的交换，保留队伍人数和原赛程。
+export function balance(teams: TeamAssignment[]) {
+  const rows = teams.map((t) => t.players.slice());
+  const mean = averageSkill(rows.flat());
+  const cost = (r: Roster) => (averageSkill(r) - mean) ** 2 + 0.45 * gaps(r).length;
+  for (let pass = 0; pass < 12; pass++) {
+    let best = 0.00001,
+      move: (() => void) | undefined;
+    rows.forEach((a, i) =>
+      rows.slice(i + 1).forEach((b) => {
+        const before = cost(a) + cost(b);
+        a.forEach((_, m) =>
+          b.forEach((_, n) => {
+            const change = () => {
+              [a[m], b[n]] = [b[n], a[m]];
+            };
+            change();
+            const delta = before - cost(a) - cost(b);
+            change();
+            if (delta > best) {
+              best = delta;
+              move = change;
+            }
+          }),
+        );
+      }),
+    );
+    if (!move) break;
+    move();
+  }
+  return rows;
+}
+
+// 从后排到前排沿周边依次布点。另一侧旋转 180°，小场保留空位。
+export function spots(count: number, step: number) {
+  const paths: number[][] = [
+    [],
+    [1],
+    [1, 4],
+    [0, 2, 4],
+    [0, 2, 5, 3],
+    [0, 1, 2, 5, 3],
+    [0, 1, 2, 5, 4, 3],
+    [0, 1, 2, 3, 7, 6, 4],
+    [0, 1, 2, 3, 7, 6, 5, 4],
+  ];
+  const path = paths[count] ?? Array.from({ length: count }, (_, i) => i);
+  return path.map((_, i) => path[(i + step) % count]);
+}
+export function suggestedRoles(players: Roster): PositionId[] {
+  const roles = players.map((p) => p.positions[0] ?? 'flexible');
+  const setter = players.findIndex(
+    (p) =>
+      p.positions.includes('setter') &&
+      players.some((d) => d !== p && (d.positions.includes('receiver') || d.positions.includes('libero'))),
+  );
+  const index = setter < 0 ? players.findIndex((p) => p.positions.includes('setter')) : setter;
+  if (index >= 0) roles[index] = 'setter';
+  const defense = players.findIndex(
+    (p, i) => i !== index && (p.positions.includes('receiver') || p.positions.includes('libero')),
+  );
+  if (defense >= 0) roles[defense] = players[defense].positions.includes('libero') ? 'libero' : 'receiver';
+  // 只为未指定职责的人建议空缺位置，缺位提示仍以原始偏好为准。
+  const order: PositionId[] = ['setter', 'receiver', 'outside', 'middle', 'opposite', 'libero'];
+  const vacant = order.filter((role) => !roles.includes(role));
+  return roles.map((role) => (role === 'flexible' ? (vacant.shift() ?? 'flexible') : role));
+}

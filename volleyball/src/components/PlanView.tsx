@@ -1,10 +1,12 @@
 import type { PlanChange } from '../domain/diff';
-import { describeTeamRoles, rotationTimeLabel } from '../domain/plan';
+import { TacticalCourt, type CourtControls } from './TacticalCourt';
+import { rotationTimeLabel } from '../domain/plan';
 import { SPORTS, sportCourtLabel } from '../domain/sports';
 import { POSITION_LABELS, type Draft, type Plan } from '../domain/types';
 import { type WeatherAssessment, verdictLabel } from '../domain/weather';
 
 interface PlanViewProps {
+  court: CourtControls;
   plan: Plan;
   draft: Draft;
   assessment: WeatherAssessment;
@@ -29,6 +31,7 @@ function roundMinutes(plan: Plan): number | null {
 }
 
 export function PlanView({
+  court,
   plan,
   draft,
   assessment,
@@ -102,38 +105,42 @@ export function PlanView({
 
       <details className="plan-fold" open>
         <summary className="plan-fold__head">
-          <span className="plan-fold__title">分队</span>
+          <span className="plan-fold__title">{sport === 'volleyball' ? '可视化球场' : '分队'}</span>
           <span className="plan-fold__meta">
             {plan.teams.length} 队 · {players} 人
           </span>
           <span className="plan-fold__chevron" aria-hidden="true" />
         </summary>
         <div className="plan-fold__body">
-          <div className="teams">
-            {plan.teams.map((team) => (
-              <article className="team" key={team.id}>
-                <div className="team-head">
-                  <b>{team.label}</b>
-                  <span>
-                    {team.players.length} 人 · 平均 {team.averageSkill}
-                  </span>
-                </div>
-                {sport === 'volleyball' && <div className="team-roles">{describeTeamRoles(team)}</div>}
-                <div className="team-players">
-                  {team.players.map((player) => {
-                    const primary = player.positions[0] ?? 'flexible';
-                    return (
-                      <span className={`player ${primary !== 'flexible' ? 'primary' : ''}`} key={player.id}>
-                        {primary === 'flexible' ? '' : `${POSITION_LABELS[primary].slice(0, 1)} `}
-                        {player.name}
-                        {player.source === 'estimated' ? '' : ' ✓'}
-                      </span>
-                    );
-                  })}
-                </div>
-              </article>
-            ))}
-          </div>
+          {sport === 'volleyball' ? (
+            <TacticalCourt key={court.key} plan={plan} draft={draft} onEdit={court.onEdit} />
+          ) : (
+            <div className="teams">
+              {plan.teams.map((team) => (
+                <article className="team" key={team.id}>
+                  <div className="team-head">
+                    <b>{team.label}</b>
+                    <span>
+                      {team.players.length} 人 · 平均 {team.averageSkill}
+                    </span>
+                  </div>
+
+                  <div className="team-players">
+                    {team.players.map((player) => {
+                      const primary = player.positions[0] ?? 'flexible';
+                      return (
+                        <span className={`player ${primary !== 'flexible' ? 'primary' : ''}`} key={player.id}>
+                          {primary === 'flexible' ? '' : `${POSITION_LABELS[primary].slice(0, 1)} `}
+                          {player.name}
+                          {player.source === 'estimated' ? '' : ' ✓'}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
       </details>
 

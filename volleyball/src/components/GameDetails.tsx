@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Game } from '../data/games';
+import { RegisteredCourt } from './RegisteredCourt';
 import { formatTime } from '../domain/draft';
 import { SPORTS } from '../domain/sports';
 import { estimateFeasibility } from '../domain/feasibility';
@@ -225,6 +226,14 @@ export default function GameDetails({
           </ul>
         )}
       </section>
+      {(joined || (userId && userId === game.hostId)) && !closed && sport === 'volleyball' && (
+        <details className="tc-detail">
+          <summary>模拟站位与轮换 · {count} 人已报名</summary>
+          {count > 0 ? (
+            <RegisteredCourt key={JSON.stringify([game.id, game.registrations, game.courtIds, game.startsAt, game.durationMin])} game={game} />
+          ) : <p>首位球友报名后即可模拟站位。</p>}
+        </details>
+      )}
       {canManage && <GameManagement game={game} manage={(action) => manage(game, action)} />}
       {!closed && <GameFeasibility estimate={estimate} signedIn={Boolean(userId)} onAuth={onAuth} />}
     </section>

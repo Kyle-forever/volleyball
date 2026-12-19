@@ -1,0 +1,47 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { it, expect } from 'vitest';
+import GameDetails from './GameDetails';
+import type { Game } from '../data/games';
+function render(userId: string, count: number, sport: Game['sport'] = 'volleyball') {
+  const game: Game = {
+    sport,
+    id: 'match',
+    hostId: 'captain',
+    court: 'west',
+    title: '练习',
+    startsAt: '2026-12-25T18:30',
+    status: 'open',
+    maxPlayers: 12,
+    registrations: Array.from({ length: count }, (_, i) => ({
+      playerId: String(i),
+      name: '学生' + i,
+      position: 'setter',
+    })),
+  };
+  const noop = () => {};
+  return renderToStaticMarkup(
+    <GameDetails
+      game={game}
+      loading={false}
+      userId={userId}
+      joining={false}
+      leaving={false}
+      onAuth={noop}
+      forecast={null}
+      onJoin={noop}
+      onLeave={noop}
+    />,
+  );
+}
+it('队长与队员可以演练，旁观者和其他项目不显示排球场', () => {
+  for (const user of ['captain', '0']) expect(render(user, 4)).toContain('双方轮转');
+  expect(render('visitor', 4)).not.toContain('双方轮转');
+  expect(render('0', 4, 'football')).not.toContain('双方轮转');
+});
+it('真实报名不足时用空缺补位，退出后重新计算', () => {
+  for (const count of [1, 2, 3, 4, 5, 6]) {
+    const html = render('0', count);
+    expect(html.match(/data-zone=/g)).toHaveLength(12);
+    expect(html.match(/tc-vacant/g)).toHaveLength(12 - count);
+  }
+});

@@ -172,12 +172,12 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function averageSkill(team: PlayerInput[]): number {
+export function averageSkill(team: PlayerInput[]): number {
   if (team.length === 0) return 0;
   return team.reduce((acc, player) => acc + player.skill, 0) / team.length;
 }
 
-function roleCounts(team: PlayerInput[]): Record<PositionId, number> {
+export function roleCounts(team: PlayerInput[]): Record<PositionId, number> {
   const counts = {} as Record<PositionId, number>;
   for (const position of POSITIONS) counts[position.id] = 0;
   for (const player of team) {
@@ -324,7 +324,7 @@ function buildRotation(teams: TeamAssignment[], courts: number, draft: Draft): R
 /* 组装方案                                                            */
 /* ------------------------------------------------------------------ */
 
-function hashSignature(input: string): string {
+export function hashSignature(input: string): string {
   let hash = 5381;
   for (let i = 0; i < input.length; i += 1) hash = ((hash << 5) + hash + input.charCodeAt(i)) | 0;
   return Math.abs(hash).toString(36);

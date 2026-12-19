@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { AuthModal } from './components/AuthModal';
 import { GameList } from './components/GameList';
 import { Header } from './components/Header';
+import { applyTeams } from './domain/court';
 import { Planner } from './components/Planner';
 import { ProfileCenter } from './components/ProfileCenter';
 import { SessionRunner } from './components/SessionRunner';
@@ -243,7 +244,7 @@ export default function App() {
         : registration.position
           ? [registration.position]
           : ['flexible'],
-      skill: 3,
+      skill: registration.skillLevel === 'advanced' ? 4 : registration.skillLevel === 'newbie' ? 2 : 3,
       source: 'registration' as const,
     }));
   }, [activeGame]);
@@ -252,16 +253,22 @@ export default function App() {
 
   /** 开打之后改为只按实际到场的人计算，签到点掉的人不再被估算球员补齐。 */
   const executionStarted = session !== null && session.status !== 'checkin';
+  const realRoster = activeGame && (draft.sport ?? 'volleyball') === 'volleyball' && registeredPlayers.length >= 4;
+  const pool = realRoster ? registeredPlayers : players;
   const presentPlayers = useMemo(
-    () => (session ? players.filter((player) => isPresent(session, player.id)) : players),
-    [players, session],
+    () => (session ? pool.filter((player) => isPresent(session, player.id)) : pool),
+    [pool, session],
   );
   const planDraft = useMemo(
     () => (executionStarted ? { ...draft, targetPlayers: Math.max(4, presentPlayers.length) } : draft),
     [draft, executionStarted, presentPlayers.length],
   );
-  const planPlayers = executionStarted ? presentPlayers : players;
-  const plan = useMemo(() => buildPlan({ draft: planDraft, players: planPlayers }), [planDraft, planPlayers]);
+  const planPlayers = executionStarted ? presentPlayers : pool;
+  const basePlan = useMemo(() => buildPlan({ draft: planDraft, players: planPlayers }), [planDraft, planPlayers]);
+  const rosterKey = JSON.stringify([activeGameId, draft, planPlayers]);
+  const [adjustment, setAdjustment] = useState<{ key: string; rows: PlayerInput[][] } | null>(null);
+  const plan = useMemo(() => adjustment?.key === rosterKey ? applyTeams(basePlan, adjustment.rows) : basePlan,
+    [adjustment, rosterKey, basePlan]);
   const changes = useMemo(() => diffPlans(baseline, plan), [baseline, plan]);
 
   const assessment = useMemo(
@@ -593,6 +600,10 @@ export default function App() {
 
   const handleCreateSession = useCallback(() => {
     if (!activeGame) return;
+    if ((activeGame.sport ?? 'volleyball') === 'volleyball' && activeGame.registrations.length < 4) {
+      notify('实际报名满 4 人后才能签到，预估球员不能参赛');
+      return;
+    }
     const ids = plan.teams.flatMap((team) => team.players.map((player) => player.id));
     const next = createSession(activeGame.id, plan, ids);
     setSession(next);
@@ -614,7 +625,12 @@ export default function App() {
       notify(`至少 ${required} 人到场才能开局`);
       return;
     }
-    const nextPlan = buildPlan({ draft: { ...planDraft, targetPlayers: roster.length }, players: roster });
+    if ((draft.sport ?? 'volleyball') === 'volleyball' && roster.some(player => player.source === 'estimated')) {
+      notify('请等待至少 4 名球友报名');
+      return;
+    }
+    const nextPlan = (draft.sport ?? 'volleyball') === 'volleyball' && roster.length === plan.teams.flatMap(team => team.players).length
+      ? plan : buildPlan({ draft: { ...planDraft, targetPlayers: roster.length }, players: roster });
     const started = { ...startRound(session, plan), planSignature: nextPlan.signature };
     setSession(started);
     saveSession(started);
@@ -856,6 +872,7 @@ export default function App() {
                 <small>建议可修改，由组织者确认后才发布</small>
               </div>
               <Planner
+                court={{ key: rosterKey, onEdit: rows => setAdjustment(rows ? { key: rosterKey, rows } : null) }}
                 draft={draft}
                 onChange={handleDraftChange}
                 intent={intent}
