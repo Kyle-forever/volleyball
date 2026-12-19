@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Game } from '../data/games';
+import { DetailBoundary } from './DetailBoundary';
 import { RegisteredCourt } from './RegisteredCourt';
 import { formatTime } from '../domain/draft';
 import { SPORTS } from '../domain/sports';
@@ -230,7 +231,9 @@ export default function GameDetails({
         <details className="tc-detail">
           <summary>模拟站位与轮换 · {count} 人已报名</summary>
           {count > 0 ? (
-            <RegisteredCourt key={JSON.stringify([game.id, game.registrations, game.courtIds, game.startsAt, game.durationMin])} game={game} />
+            <DetailBoundary court key={JSON.stringify([game.id, game.registrations, game.courtIds, game.startsAt, game.durationMin])}>
+              <RegisteredCourt game={game} />
+            </DetailBoundary>
           ) : <p>首位球友报名后即可模拟站位。</p>}
         </details>
       )}

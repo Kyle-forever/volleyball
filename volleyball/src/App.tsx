@@ -1,6 +1,8 @@
 import { SportGuide } from './components/SportGuide';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { AuthModal } from './components/AuthModal';
+import GameDetails from './components/GameDetails';
+import { DetailBoundary } from './components/DetailBoundary';
 import { GameList } from './components/GameList';
 import { Header } from './components/Header';
 import { applyTeams } from './domain/court';
@@ -46,7 +48,7 @@ import { VOLLEYBALL_SIGNUP_POSITIONS, type Draft, type PlayerInput, type Plan, t
 import { assessWeather, findAlternativeWindows, sliceWindow, type HourlySeries } from './domain/weather';
 
 const GameChat = lazy(() => import('./components/GameChat'));
-const GameDetails = lazy(() => import('./components/GameDetails'));
+
 const PoseReviewModal = lazy(() =>
   import('./components/PoseReviewModal').then((module) => ({ default: module.PoseReviewModal })),
 );
@@ -732,7 +734,7 @@ export default function App() {
       )}
 
       {detailId && !gameRoute.chat && (
-        <Suspense fallback={<p className="game-detail">正在加载球局…</p>}>
+        <DetailBoundary key={detailId}>
           <GameDetails
             onAuth={() => setAuthOpen(true)}
             key={detailId}
@@ -747,7 +749,7 @@ export default function App() {
             onJoin={(game, positions) => void handleJoin(game, positions)}
             onSmartFill={user && detailId ? () => setSmartFillId(detailId) : undefined}
           />
-        </Suspense>
+        </DetailBoundary>
       )}
     </>
   );
