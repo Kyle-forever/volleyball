@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { courtSlotLabel, POSITION_LABELS, type Draft, type Plan, type PlayerInput } from '../domain/types';
 import { buildPlan, rotationTimeLabel } from '../domain/plan';
-import { applyTeams, balance, gaps, shuffle, spots, suggestedRoles, swap } from '../domain/court';
+import { applyTeams, balance, courtOrder, gaps, shuffle, spots, suggestedRoles, swap } from '../domain/court';
 import './TacticalCourt.css';
 
 export interface CourtControls {
@@ -36,7 +36,7 @@ export function TacticalCourt({
   const lineups = pair.map((team) => ({
     team,
     slots: Array.from({ length: capacity }, (_, i) => team.players[i]?.id ?? 'vacant:' + team.id + ':' + i),
-    order: orders[team.id] ?? Array.from({ length: capacity }, (_, i) => i),
+    order: orders[team.id] ?? courtOrder(team.players, capacity),
   }));
   const emptySelected = selected.startsWith('vacant:');
   function rotate(ids: string[]) {

@@ -1,8 +1,8 @@
 import { it, expect } from 'vitest';
 import { createDefaultDraft } from './draft';
 import { buildPlan } from './plan';
-import { applyTeams, balance, gaps, shuffle, spots, suggestedRoles, swap } from './court';
-import type { PlayerInput } from './types';
+import { applyTeams, balance, courtOrder, gaps, shuffle, spots, suggestedRoles, swap } from './court';
+import type { PlayerInput, PositionId } from './types';
 const draft = { ...createDefaultDraft(), targetPlayers: 8, maxCourts: 1 };
 const players: PlayerInput[] = Array.from({ length: 8 }, (_, i) => ({
   id: String(i),
@@ -49,4 +49,59 @@ it('不同人数轮转不重叠且一圈后归位', () => {
     expect(new Set(spots(i, 1)).size).toBe(i);
     expect(spots(i, i)).toEqual(spots(i, 0));
   }
+});
+
+function makePlayers(roles: PositionId[]): PlayerInput[] {
+  return roles.map((role, index) => ({
+    id: `${role}-${index}`,
+    name: role,
+    skill: 3,
+    positions: [role],
+    source: 'registration',
+  }));
+}
+
+function zonesOf(players: PlayerInput[]): Record<string, number> {
+  const order = courtOrder(players, 6);
+  const path = spots(6, 0);
+  const zoneBySlot = [4, 3, 2, 5, 6, 1];
+  return Object.fromEntries(
+    players.map((player, index) => {
+      const slot = path[order[index]!]!;
+      return [player.id, zoneBySlot[slot]!];
+    }),
+  );
+}
+
+it('有副攻时按二传2、副攻3、接应1、主攻4、自由人6、一传5站位', () => {
+  const players = makePlayers(['outside', 'middle', 'setter', 'opposite', 'receiver', 'libero']);
+  expect(zonesOf(players)).toEqual({
+    'outside-0': 4,
+    'middle-1': 3,
+    'setter-2': 2,
+    'opposite-3': 1,
+    'receiver-4': 5,
+    'libero-5': 6,
+  });
+});
+
+it('无副攻但有接应时二传3、接应2，一传和自由人留在后排', () => {
+  const players = makePlayers(['setter', 'opposite', 'outside', 'receiver', 'libero', 'receiver']);
+  expect(zonesOf(players)).toEqual({
+    'setter-0': 3,
+    'opposite-1': 2,
+    'outside-2': 4,
+    'receiver-3': 5,
+    'libero-4': 6,
+    'receiver-5': 1,
+  });
+});
+
+it('没有接应和副攻时仍保持主攻4号位，自由人优先6号位', () => {
+  const players = makePlayers(['outside', 'setter', 'receiver', 'libero']);
+  const zones = zonesOf(players);
+  expect(zones['outside-0']).toBe(4);
+  expect(zones['setter-1']).toBe(3);
+  expect(zones['receiver-2']).toBe(5);
+  expect(zones['libero-3']).toBe(6);
 });
