@@ -64,6 +64,7 @@ function VolleyballCourt({
   currentUserName?: string;
 }) {
   const isHost = Boolean(currentUserId && currentUserId === game.hostId);
+  const canPublish = Boolean(currentUserId);
 
   const { draft, base, rosterIds } = useMemo(() => {
     const courtIds = game.courtIds?.length ? game.courtIds : [game.court];
@@ -163,12 +164,15 @@ function VolleyballCourt({
   );
 
   async function handlePublish() {
-    if (!isHost || publishing || !base.teams.length) return;
+    if (!canPublish || publishing || !base.teams.length) return;
     setPublishing(true);
     setMessage('');
     setSyncError('');
     try {
-      const snapshot = buildLineupSnapshot(game.id, plan, { id: currentUserId ?? '', name: currentUserName ?? '队长' });
+      const snapshot = buildLineupSnapshot(game.id, plan, {
+        id: currentUserId ?? '',
+        name: currentUserName ?? (isHost ? '队长' : '球友'),
+      });
       const saved = await publishLineup(snapshot);
       setOfficial(saved);
       setMessage('已确认并同步给所有已报名球友，他们的页面会自动更新。');
@@ -184,18 +188,21 @@ function VolleyballCourt({
     : status === 'official' && official
       ? `正式阵容 · ${official.publisherName} 于 ${publishedTimeLabel(official.publishedAt)} 发布`
       : status === 'stale'
-        ? '报名名单有变化，原正式阵容已失效；当前为最新自动分队，等待队长重新发布。'
+        ? '报名名单有变化，原正式阵容已失效；当前为最新自动分队，等待球友重新发布。'
         : '尚无正式阵容，当前显示自动分队草稿。';
 
-  const guideText = isHost
-    ? status === 'official'
-      ? '你正在查看正式阵容；移动站位后点击“确认同步给所有人”，其他队员会立即看到更新。'
+  const guideText =
+    status === 'official'
+      ? isHost
+        ? '你正在查看正式阵容；移动站位后点击“确认同步给所有人”，其他队员会立即看到更新。'
+        : '你正在查看正式阵容；带“我”标记的位置就是你的站位，你可以调整自己的站位或位置偏好，点击“确认同步给所有人”后其他球友会立即看到更新。'
       : status === 'stale'
-        ? '报名名单有变化，请重新确认站位并点击“确认同步给所有人”。'
-        : '调整好站位后点击“确认同步给所有人”，所有已报名队员会看到同一份阵容。'
-    : status === 'official'
-      ? '你正在查看队长发布的正式阵容；带“我”标记的位置就是你的站位，你可以调整自己的站位或位置偏好，个人调整仅在本页生效。'
-      : '你可以调整自己的站位或位置偏好，个人调整仅在本页生效；正式阵容由队长发布后会在所有队员页面同步。';
+        ? isHost
+          ? '报名名单有变化，请重新确认站位并点击“确认同步给所有人”。'
+          : '报名名单有变化，请重新调整自己的站位并点击“确认同步给所有人”。'
+        : isHost
+          ? '调整好站位后点击“确认同步给所有人”，所有已报名队员会看到同一份阵容。'
+          : '你可以调整自己的站位或位置偏好，点击“确认同步给所有人”后，所有已报名球友会看到同一份阵容。';
 
   return (
     <div className="lineup-sync">
@@ -204,7 +211,7 @@ function VolleyballCourt({
           <strong>正式阵容同步</strong>
           <span className={`lineup-status lineup-status--${loaded ? status : 'loading'}`}>{statusText}</span>
         </div>
-        {isHost && (
+        {canPublish && (
           <button
             type="button"
             className="btn primary"
@@ -233,7 +240,7 @@ function VolleyballCourt({
         </p>
       )}
       <TacticalCourt plan={plan} draft={draft} onEdit={handleEdit} currentUserId={currentUserId} canEditAll={isHost} />
-      {isHost && hasUnsyncedChanges && (
+      {canPublish && hasUnsyncedChanges && (
         <div className="lineup-confirm" role="status" aria-live="polite">
           <div className="lineup-confirm__copy">
             <strong>阵容已调整，尚未同步</strong>

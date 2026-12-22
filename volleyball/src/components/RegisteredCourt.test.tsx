@@ -47,13 +47,13 @@ it('真实报名不足时用空缺补位，退出后重新计算', () => {
     expect(html.match(/tc-vacant/g)).toHaveLength(12 - count);
   }
 });
-it('当前球员在球场上高亮自己的位置，只有发起人看到发布入口', () => {
+it('当前球员在球场上高亮自己的位置，已报名成员和发起人都能发布同步', () => {
   expect(render('0', 4)).toContain('tc-me-tag');
   expect(render('captain', 4)).toContain('发布正式阵容');
   expect(render('captain', 4)).toContain('确认同步给所有人');
-  expect(render('0', 4)).not.toContain('确认同步给所有人');
-  expect(render('0', 4)).not.toContain('发布正式阵容');
-  expect(render('visitor', 4)).not.toContain('发布正式阵容');
+  expect(render('0', 4)).toContain('发布正式阵容');
+  expect(render('0', 4)).toContain('确认同步给所有人');
+  expect(render('visitor', 4)).not.toContain('正式阵容与站位');
 });
 it('普通成员只能编辑自己的站位，发起人可以编辑全部站位', () => {
   const member = render('0', 4);

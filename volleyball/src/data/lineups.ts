@@ -21,7 +21,7 @@ function lineupError(error: { code?: string }, fallback: string): Error {
   if (error.code === 'PGRST205' || error.code === '42P01') {
     return new Error('正式阵容同步尚未启用，请在 Supabase 执行最新迁移后重试。');
   }
-  if (error.code === '42501') return new Error('只有球局发起人可以发布正式阵容。');
+  if (error.code === '42501') return new Error('只有已报名球友或球局发起人可以发布正式阵容。');
   return new Error(fallback);
 }
 

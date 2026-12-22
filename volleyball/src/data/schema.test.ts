@@ -43,13 +43,14 @@ describe('数据库：正式阵容的同步与权限', () => {
     expect(schema).toContain('alter publication supabase_realtime add table public.game_lineups');
   });
 
-  it('只有球局发起人能发布或更新正式阵容，其他人只读', () => {
+  it('球局发起人和已报名球友都能发布或更新正式阵容，其他人只读', () => {
     expect(schema).toMatch(
       /create policy "lineups readable by everyone"\s+on public\.game_lineups for select\s+using \(true\);/,
     );
-    expect(schema).toContain('create policy "hosts publish own game lineup"');
-    expect(schema).toContain('create policy "hosts update own game lineup"');
+    expect(schema).toContain('create policy "participants publish game lineup"');
+    expect(schema).toContain('create policy "participants update game lineup"');
     expect(schema).toContain('games.host_id = auth.uid()');
+    expect(schema).toContain('registrations.player_id = auth.uid()');
     expect(schema).toContain('grant select on public.game_lineups to anon, authenticated;');
     expect(schema).toContain('grant insert, update, delete on public.game_lineups to authenticated;');
   });
