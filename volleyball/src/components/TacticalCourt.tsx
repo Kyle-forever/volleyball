@@ -304,19 +304,19 @@ export function TacticalCourt({
           })}
         </div>
       </div>
-      {canEditAll && (
-        <>
-          <div className="tc-turn">
-            {pair.map((t) => (
-              <button type="button" key={t.id} onClick={() => rotate([t.id])}>
-                ↻ {t.id} 队轮转 · {(steps[t.id] ?? 0) % capacity}/{capacity}
-              </button>
-            ))}
-            <button type="button" onClick={resetSpots}>
-              复原站位
-            </button>
-          </div>
-          <div className="tc-actions">
+      <div className="tc-turn">
+        {pair.map((t) => (
+          <button type="button" key={t.id} onClick={() => rotate([t.id])}>
+            ↻ {t.id} 队轮转 · {(steps[t.id] ?? 0) % capacity}/{capacity}
+          </button>
+        ))}
+        <button type="button" onClick={resetSpots}>
+          复原站位
+        </button>
+      </div>
+      <div className="tc-actions">
+        {canEditAll && (
+          <>
             <button
               type="button"
               onClick={() => {
@@ -327,9 +327,13 @@ export function TacticalCourt({
             >
               智能平衡
             </button>
-            <button type="button" onClick={() => rotate(pair.map((t) => t.id))}>
-              双方轮转
-            </button>
+          </>
+        )}
+        <button type="button" onClick={() => rotate(pair.map((t) => t.id))}>
+          双方轮转
+        </button>
+        {canEditAll && (
+          <>
             <button type="button" onClick={() => update(shuffle(teams), '已打乱所有队伍，人数不变')}>
               重新分队
             </button>
@@ -343,9 +347,9 @@ export function TacticalCourt({
             >
               重置
             </button>
-          </div>
-        </>
-      )}
+          </>
+        )}
+      </div>
       <div className="tc-feedback" role="status">
         {emptySelected ? (
           <>
@@ -418,8 +422,8 @@ export function TacticalCourt({
         {estimated > 0 ? '“估”为预估球员（' + estimated + ' 人），' : ''}
         “拟”为建议位置，待补指尚无人明确偏好。未填水平默认 3 分，满分 5 分。
         {canEditAll
-          ? '站位调整可先预览，由队长确认同步后生效；轮换为站位演示。'
-          : '你可以调整自己的站位与位置偏好，确认同步后所有球友可见；其他球员和分队由房主调整。'}
+          ? '站位调整可先预览，由队长确认同步后生效；轮转为站位演示，所有已报名球友都可操作。'
+          : '你可以调整自己的站位与位置偏好，确认同步后所有球友可见；站位轮转（含双方轮转）所有已报名球友都可操作，仅作站位演示；其他球员和分队由房主调整。'}
       </div>
     </section>
   );

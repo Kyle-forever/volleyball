@@ -51,7 +51,7 @@
 | 球友社区与球友 | 顶部“社区”进入论坛发帖/评论/点赞，支持查看我的帖子和搜索帖子，点击帖子/评论作者头像可查看主页并加好友；顶部“球友”进入球友搜索、好友申请与私信，头像可查看对方公开主页；顶部“球友/社区”显示好友申请与评论消息提醒 | `volleyball/src/components/CommunityModal.tsx`、`volleyball/src/components/PublicProfileModal.tsx`、`volleyball/src/domain/community.ts`、`volleyball/src/data/community.ts` |
 | AI 智能补人（排球位置缺口分析） | 仅支持排球：房主先看排球位置缺口，再结合可约时段、好友关系、水平和历史活跃获得可解释推荐；发送球局邀请卡片，接受后自动报名并可继续私信 | `volleyball/src/domain/smartFill.ts`、`volleyball/src/data/smartFill.ts`、`volleyball/src/components/SmartFillModal.tsx`                                          |
 | 用户画像与推荐 | 汇总常用运动、擅长位置、空闲时间、参与频率、常一起打球的球友和个人水平；首页推荐契合的球局，可查看或标记暂不感兴趣                                                                                               | `volleyball/src/domain/userInsights.ts`、`volleyball/src/components/RecommendationCard.tsx`、`volleyball/src/components/ProfileCenter.tsx`                        |
-| 正式阵容同步   | 仅支持排球：已报名球友或队长在模拟站位页发布正式阵容，所有已报名队员实时同步并高亮自己的位置；队长可以调整所有球员站位、轮转和分队，普通成员只能调整自己的站位（可与同队球员或同队空位互换）和位置偏好，调整后也能点击“确认同步给所有人”更新正式阵容；报名名单变化后自动标记失效并提示重新发布，其他运动安全降级为“仅支持排球”提示 | `volleyball/src/domain/lineup.ts`、`volleyball/src/data/lineups.ts`、`volleyball/src/components/RegisteredCourt.tsx`                                              |
+| 正式阵容同步   | 仅支持排球：已报名球友或队长在模拟站位页发布正式阵容，所有已报名队员实时同步并高亮自己的位置；队长可以调整所有球员站位、位置和分队，普通成员只能调整自己的站位（可与同队球员或同队空位互换）和位置偏好，调整后也能点击“确认同步给所有人”更新正式阵容；站位轮转（单队轮转、双方轮转、复原站位）所有已报名球友都可操作，作为站位演示；报名名单变化后自动标记失效并提示重新发布，其他运动安全降级为“仅支持排球”提示 | `volleyball/src/domain/lineup.ts`、`volleyball/src/data/lineups.ts`、`volleyball/src/components/RegisteredCourt.tsx`                                              |
 | 球局修改与位置 | 房主发布球局后可修改开始时间、地点、室内外和场地；已报名的排球球友可在球局详情中随时调整自己的位置偏好                                                                                                             | `volleyball/src/domain/gameEdit.ts`、`volleyball/src/components/GameManagement.tsx`、`volleyball/src/components/GameDetails.tsx`                                  |
 | 全站刷新       | 任意页面与弹窗右下角常驻刷新按钮：重新拉取最新球局、天气、账号资料与历史，并让当前挂载的聊天、社区、个人中心、补人、球友主页等数据同步刷新                                                                       | `volleyball/src/data/refreshBus.ts`、`volleyball/src/components/RefreshButton.tsx`                                                                     |
 
@@ -107,7 +107,8 @@
 
 ### 站位调整权限
 
-- 球局详情「正式阵容与站位」中，队长（房主）可以调整所有球员的站位、位置、水平和水平分队/轮转按钮；普通成员只能点击自己的站位，再与同队球员或同队空位互换，也可以调整自己的位置偏好，不能选中或修改其他球员，也不能使用智能平衡、轮转、重新分队和模拟离场。
+- 球局详情「正式阵容与站位」中，队长（房主）可以调整所有球员的站位、位置、水平、分队按钮、智能平衡、重新分队和模拟离场；普通成员只能点击自己的站位，再与同队球员或同队空位互换，也可以调整自己的位置偏好，不能选中或修改其他球员，也不能使用智能平衡、重新分队和模拟离场。
+- 单队轮转、双方轮转和复原站位是站位演示功能，所有已报名球友（包括普通成员）都可以操作；轮转不会改变已确认的正式阵容，正式阵容的站位与位置仍由成员自己的调整和“确认同步给所有人”提交。
 - 队长和所有已报名球友都可以点击「发布正式阵容 / 确认同步给所有人」更新正式阵容；普通成员调整自己的站位并确认后，所有已报名球友的页面都会实时同步，未确认前只在本页生效。
 - 需要先在 Supabase SQL Editor 执行 `volleyball/supabase/migrations/202612220015_lineup_participants.sql`；该迁移允许已报名球友和发起人发布或更新正式阵容；若提示没有权限，就是尚未执行该迁移。
 
@@ -227,7 +228,7 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 
 ## 测试与质量
 
-- 156 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、发布后改期协商、正式阵容同步与非排球降级、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选、球友主页、排球位置缺口分析与智能补人规则、可约时段校验、用户画像与球局推荐、球场站位规则、手动位置调整、球局修改与自主位置、成员站位权限与全员阵容同步、全站刷新与首屏渲染；
+- 161 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、发布后改期协商、正式阵容同步与非排球降级、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选、球友主页、排球位置缺口分析与智能补人规则、可约时段校验、用户画像与球局推荐、球场站位规则、手动位置调整、球局修改与自主位置、成员站位权限与全员阵容同步、演示组局入口、全站刷新与首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 

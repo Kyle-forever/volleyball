@@ -36,6 +36,8 @@ function render(userId: string, count: number, sport: Game['sport'] = 'volleybal
 it('队长与队员可以演练，旁观者和其他项目不显示排球场', () => {
   expect(render('captain', 4)).toContain('双方轮转');
   expect(render('0', 4)).toContain('排球动态分队');
+  expect(render('0', 4)).toContain('双方轮转');
+  expect(render('0', 4)).toContain('复原站位');
   expect(render('visitor', 4)).not.toContain('双方轮转');
   expect(render('0', 4, 'football')).not.toContain('双方轮转');
   expect(render('0', 4, 'football')).toContain('正式阵容同步与站位演示目前仅支持排球');
@@ -61,6 +63,9 @@ it('普通成员只能编辑自己的站位，发起人可以编辑全部站位'
   expect(member).toMatch(/data-player="0"[^>]*data-editable="true"/);
   expect(member).not.toContain('智能平衡');
   expect(member).not.toContain('重新分队');
+  expect(member).toContain('队轮转');
+  expect(member).toContain('双方轮转');
+  expect(member).toContain('复原站位');
   const host = render('captain', 4);
   expect(host.match(/data-editable="true"/g)).toHaveLength(12);
   expect(host).toContain('智能平衡');
