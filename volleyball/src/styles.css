@@ -1569,6 +1569,73 @@ textarea:focus-visible {
   color: var(--muted);
 }
 
+.game-management-edit {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.game-management-edit strong {
+  color: var(--ink);
+}
+
+.game-management-fields {
+  display: grid;
+  grid-template-columns: 1.1fr 1.3fr 0.8fr;
+  gap: 10px;
+}
+
+.game-management-courts {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.game-management-error,
+.game-detail-position-error {
+  margin: 0;
+  color: var(--bad);
+  font-size: 13px;
+}
+
+.game-management-edit > .btn {
+  justify-self: start;
+}
+
+.game-detail-position-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 0 clamp(14px, 3vw, 24px) 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.game-detail-position-editor .signup-positions {
+  flex: 1 1 320px;
+  padding-top: 10px;
+}
+
+.game-detail-position-editor .btn {
+  flex: none;
+  margin-bottom: 2px;
+}
+
+.game-detail-position-error {
+  flex: 1 0 100%;
+  margin: 4px 0 0;
+}
+
+@media (max-width: 700px) {
+  .game-management-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
 .game-management-actions {
   display: flex;
   flex-wrap: wrap;

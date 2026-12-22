@@ -28,6 +28,8 @@ import {
   signOut,
   signUp,
   subscribeGames,
+  updateGameDetails,
+  updateMyGamePositions,
   type DataMode,
   type Game,
   type SessionUser,
@@ -647,8 +649,49 @@ export default function App() {
 
   const handleManage = useCallback(
     async (game: Game, action: GameManagementAction) => {
-      if (mode !== 'cloud' || !user || game.hostId !== user.id) {
+      if (!user || game.hostId !== user.id) {
         notify('只有当前房主可以管理球局');
+        return;
+      }
+      if (action.type === 'update') {
+        try {
+          await updateGameDetails(
+            game.id,
+            user,
+            {
+              startsAt: action.startsAt,
+              venue: action.venue,
+              indoor: action.indoor,
+              courtIds: action.courtIds,
+            },
+            game.sport ?? 'volleyball',
+          );
+          if (mode === 'cloud') {
+            await loadGames();
+          } else {
+            setGames((current) =>
+              current.map((item) =>
+                item.id === game.id
+                  ? {
+                      ...item,
+                      startsAt: action.startsAt,
+                      venue: action.venue.trim() || undefined,
+                      indoor: action.indoor,
+                      courtIds: [...action.courtIds],
+                      court: action.courtIds[0] ?? item.court,
+                    }
+                  : item,
+              ),
+            );
+          }
+          notify('球局时间与地点已更新');
+        } catch (cause) {
+          notify(cause instanceof Error ? cause.message : '保存失败，请重试');
+        }
+        return;
+      }
+      if (mode !== 'cloud') {
+        notify('该管理操作暂不支持演示模式');
         return;
       }
       try {
@@ -682,6 +725,45 @@ export default function App() {
       }
     },
     [mode, user, activeGameId, loadGames, notify],
+  );
+
+  const handleUpdatePositions = useCallback(
+    async (game: Game, positions: PositionId[]) => {
+      if (!user) {
+        setAuthOpen(true);
+        return;
+      }
+      try {
+        await updateMyGamePositions(game.id, user, positions);
+        if (mode === 'cloud') {
+          await loadGames();
+        } else {
+          setGames((current) =>
+            current.map((item) =>
+              item.id === game.id
+                ? {
+                    ...item,
+                    registrations: item.registrations.map((player) =>
+                      player.playerId === user.id
+                        ? {
+                            ...player,
+                            position: positions[0] ?? null,
+                            positions: [...positions],
+                          }
+                        : player,
+                    ),
+                  }
+                : item,
+            ),
+          );
+        }
+        notify('位置已更新');
+      } catch (cause) {
+        notify(cause instanceof Error ? cause.message : '位置保存失败，请重试');
+        throw cause;
+      }
+    },
+    [user, mode, loadGames, notify],
   );
 
   const handleCreateSession = useCallback(() => {
@@ -868,7 +950,8 @@ export default function App() {
             joining={joiningId === detailId}
             leaving={leavingId === detailId}
             onLeave={(game) => void handleLeave(game)}
-            manage={mode === 'cloud' ? handleManage : undefined}
+            manage={user ? handleManage : undefined}
+            onUpdatePositions={user ? handleUpdatePositions : undefined}
             forecast={series}
             onJoin={(game, positions) => void handleJoin(game, positions)}
             onSmartFill={user && detailId ? () => setSmartFillId(detailId) : undefined}

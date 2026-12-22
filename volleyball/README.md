@@ -35,11 +35,12 @@
 | AI 智能补人    | 排球球局房主按位置缺口、可约时段、好友关系、水平和历史活跃获得可解释推荐；发送球局邀请卡片，接受后自动报名并可继续私信                                                                                           | `src/domain/smartFill.ts`、`src/data/smartFill.ts`、`src/components/SmartFillModal.tsx`                                          |
 | 用户画像与推荐 | 汇总常用运动、擅长位置、空闲时间、参与频率、常一起打球的球友和个人水平；首页推荐契合的球局，可查看或标记暂不感兴趣                                                                                               | `src/domain/userInsights.ts`、`src/components/RecommendationCard.tsx`、`src/components/ProfileCenter.tsx`                        |
 | 正式阵容同步   | 队长在模拟站位页发布正式阵容，所有已报名队员实时同步并高亮自己的位置；报名名单变化后自动标记失效并提示重新发布                                                                                                   | `src/domain/lineup.ts`、`src/data/lineups.ts`、`src/components/RegisteredCourt.tsx`                                              |
+| 球局修改与位置 | 房主发布球局后可修改开始时间、地点、室内外和场地；已报名的排球球友可在球局详情中随时调整自己的位置偏好                                                                                                             | `src/domain/gameEdit.ts`、`src/components/GameManagement.tsx`、`src/components/GameDetails.tsx`                                  |
 | 全站刷新       | 任意页面与弹窗右下角常驻刷新按钮：重新拉取最新球局、天气、账号资料与历史，并让当前挂载的聊天、社区、个人中心、补人、球友主页等数据同步刷新                                                                       | `src/data/refreshBus.ts`、`src/components/RefreshButton.tsx`                                                                     |
 
 ## 多运动版上线
 
-1. 在已有的 Supabase 项目中按顺序执行 `supabase/migrations/` 下所有迁移（`202612150001_multi_sport.sql`、`202612150003_*.sql`、`202612150004_multi_position_signup.sql`、`202612150005_court_type.sql`、`202612150006_game_host_controls.sql`、`202612150007_username_login.sql`、`202612150008_*.sql`、`202612150009_profile_images.sql`、`202612150010_community.sql`、`202612150011_community_notifications.sql`、`202612160012_smart_fill_invites.sql`、`202612220013_game_lineups.sql`）；或在全新项目中执行幂等的 `supabase/schema.sql` 与迁移，或直接执行 `supabase/setup.sql`。原有球局默认为排球，所有报名保留。
+1. 在已有的 Supabase 项目中按顺序执行 `supabase/migrations/` 下所有迁移（`202612150001_multi_sport.sql`、`202612150003_*.sql`、`202612150004_multi_position_signup.sql`、`202612150005_court_type.sql`、`202612150006_game_host_controls.sql`、`202612150007_username_login.sql`、`202612150008_*.sql`、`202612150009_profile_images.sql`、`202612150010_community.sql`、`202612150011_community_notifications.sql`、`202612160012_smart_fill_invites.sql`、`202612220013_game_lineups.sql`、`202612220014_game_edit_positions.sql`）；或在全新项目中执行幂等的 `supabase/schema.sql` 与迁移，或直接执行 `supabase/setup.sql`。原有球局默认为排球，所有报名保留。
 2. 用 `supabase/functions/parse-intent/index.ts` 更新 Edge Function，使大模型提示覆盖六种运动、多位置报名与自定义场地数量。沿用现有 Secrets 和鉴权配置。
 3. 在 GitHub Pages 部署此版本。新运动的场地名称由创建者填写，排球仍使用原来的三个场地。
 
@@ -73,6 +74,12 @@
 - 在个人中心「球友提醒」一栏可开启「接收球局邀请」并勾选每周上午/下午/晚上可约时段；未开启的球友不会被推荐或邀请。
 - 发送邀请后会在私信中生成邀请卡片；对方可接受（自动报名球局，由 RPC 处理满员与并发）或填写原因拒绝，房主可撤回未回复的邀请，24 小时未处理自动过期。接受过邀请的双方即使不是好友也可继续私信。
 - 需要先在 Supabase SQL Editor 执行 `supabase/migrations/202612160012_smart_fill_invites.sql`；若提示智能补人或球局邀请尚未启用，就是尚未执行该迁移。
+
+### 球局修改与自主位置
+
+- 房主在球局详情页展开「管理球局」，可以修改开始时间、地点、室内外和 1-3 块场地；已关闭或已结束的球局不能修改。
+- 排球球局已报名的球友，可以在详情页的「我的位置」中随时调整自己的位置偏好（至少 1 个、最多 6 个，不能重复）；这不会改变已发布的正式阵容，需要时由队长重新发布。
+- 需要先在 Supabase SQL Editor 执行 `supabase/migrations/202612220014_game_edit_positions.sql`；若提示修改尚未启用，就是尚未执行该迁移。
 
 ### 本地动作复盘说明
 
@@ -189,7 +196,7 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 
 ## 测试与质量
 
-- 136 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选、球友主页、智能补人规则、可约时段校验、用户画像与球局推荐、球场站位规则、手动位置调整、全站刷新与首屏渲染；
+- 144 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选、球友主页、智能补人规则、可约时段校验、用户画像与球局推荐、球场站位规则、手动位置调整、球局修改与自主位置、全站刷新与首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 

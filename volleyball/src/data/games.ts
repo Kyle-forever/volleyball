@@ -20,6 +20,7 @@ import {
 } from '../domain/profile';
 import { isEmailIdentifier, normalizeUsername, usernameFromEmail, usernameToEmail } from '../domain/account';
 import { normalizeAvailabilitySlots, type AvailabilitySlot } from '../domain/availability';
+import { normalizeMyPositions, validateGameEdit, validateMyPositions, type GameEditInput } from '../domain/gameEdit';
 
 export const supabase: SupabaseClient | null = CLOUD_ENABLED ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
@@ -259,25 +260,14 @@ export async function listGames(): Promise<Game[]> {
 export async function listUserGameHistory(user: SessionUser): Promise<Game[]> {
   if (isLocalMode()) {
     return readDemoGames().filter(
-      (game) =>
-        game.hostId === user.id ||
-        game.registrations.some((registration) => registration.playerId === user.id),
+      (game) => game.hostId === user.id || game.registrations.some((registration) => registration.playerId === user.id),
     );
   }
   if (!supabase) return [];
   try {
     const [hostedResult, joinedResult] = await Promise.all([
-      supabase
-        .from('games')
-        .select('id')
-        .eq('host_id', user.id)
-        .neq('status', 'cancelled')
-        .limit(200),
-      supabase
-        .from('registrations')
-        .select('game_id')
-        .eq('player_id', user.id)
-        .limit(500),
+      supabase.from('games').select('id').eq('host_id', user.id).neq('status', 'cancelled').limit(200),
+      supabase.from('registrations').select('game_id').eq('player_id', user.id).limit(500),
     ]);
     if (hostedResult.error || joinedResult.error) return [];
     const ids = new Set<string>();
@@ -683,6 +673,72 @@ export async function leaveGame(gameId: string, user: SessionUser): Promise<void
     .maybeSingle();
   if (checkError) throw new Error('暂时无法确认退出结果，请刷新球局。');
   if (data) throw new Error('报名仍在，暂时无法退出球局。');
+}
+
+/** 房主修改已发布球局的时间、地点和场地。 */
+export async function updateGameDetails(
+  gameId: string,
+  user: SessionUser,
+  input: GameEditInput,
+  sport: SportId = 'volleyball',
+): Promise<void> {
+  const invalid = validateGameEdit(input, sport);
+  if (invalid) throw new Error(invalid);
+  if (isLocalMode()) {
+    const games = readDemoGames();
+    const target = games.find((game) => game.id === gameId);
+    if (!target) throw new Error('球局不存在');
+    if (target.hostId !== user.id) throw new Error('只有当前房主可以修改球局');
+    if (target.status !== 'open' && target.status !== 'full') throw new Error('球局已关闭');
+    target.startsAt = input.startsAt;
+    target.venue = input.venue.trim() || undefined;
+    target.indoor = input.indoor;
+    target.courtIds = [...input.courtIds];
+    target.court = input.courtIds[0] ?? target.court;
+    writeDemoGames(games);
+    return;
+  }
+  if (!supabase) throw new Error('云端未配置');
+  const { error } = await supabase.rpc('update_game_details', {
+    p_game_id: gameId,
+    p_starts_at: new Date(input.startsAt).toISOString(),
+    p_venue: input.venue.trim() || null,
+    p_indoor: input.indoor,
+    p_court_ids: input.courtIds,
+  });
+  if (error?.code === 'PGRST202') {
+    throw new Error('球局时间地点修改尚未在数据库启用，请先执行 202612220014_game_edit_positions.sql。');
+  }
+  if (error) throw new Error(error.message);
+}
+
+/** 已报名球友在球局发布后调整自己的排球位置。 */
+export async function updateMyGamePositions(gameId: string, user: SessionUser, positions: PositionId[]): Promise<void> {
+  const choices = normalizeMyPositions(positions);
+  const invalid = validateMyPositions(choices);
+  if (invalid) throw new Error(invalid);
+  if (isLocalMode()) {
+    const games = readDemoGames();
+    const target = games.find((game) => game.id === gameId);
+    if (!target) throw new Error('球局不存在');
+    if (target.status !== 'open' && target.status !== 'full') throw new Error('球局已关闭');
+    if ((target.sport ?? 'volleyball') !== 'volleyball') throw new Error('只有排球球局可以调整位置');
+    const registration = target.registrations.find((item) => item.playerId === user.id);
+    if (!registration) throw new Error('你还没有报名这场球局');
+    registration.position = choices[0] ?? null;
+    registration.positions = choices;
+    writeDemoGames(games);
+    return;
+  }
+  if (!supabase) throw new Error('云端未配置');
+  const { error } = await supabase.rpc('update_my_game_position', {
+    p_game_id: gameId,
+    p_positions: choices,
+  });
+  if (error?.code === 'PGRST202') {
+    throw new Error('位置调整尚未在数据库启用，请先执行 202612220014_game_edit_positions.sql。');
+  }
+  if (error) throw new Error(error.message);
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {

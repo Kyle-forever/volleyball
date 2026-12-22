@@ -10,6 +10,7 @@ import { GameManagement } from './GameManagement';
 import type { GameManagementAction } from '../data/gameManagement';
 import { GameFeasibility } from './GameFeasibility';
 import { COURT_LABELS, POSITION_LABELS, VOLLEYBALL_SIGNUP_POSITIONS, type PositionId } from '../domain/types';
+import { validateMyPositions } from '../domain/gameEdit';
 
 interface GameDetailsProps {
   game: Game | null;
@@ -21,6 +22,7 @@ interface GameDetailsProps {
   leaving: boolean;
   onLeave: (game: Game) => void;
   manage?: (game: Game, action: GameManagementAction) => Promise<void>;
+  onUpdatePositions?: (game: Game, positions: PositionId[]) => Promise<void>;
   forecast: HourlySeries | null;
   onJoin: (game: Game, positions: PositionId[]) => void;
   onSmartFill?: () => void;
@@ -38,13 +40,24 @@ export default function GameDetails({
   onJoin,
   onLeave,
   manage,
+  onUpdatePositions,
   onSmartFill,
 }: GameDetailsProps) {
   const [positions, setPositions] = useState<PositionId[]>([]);
+  const [positionDraft, setPositionDraft] = useState<PositionId[]>([]);
+  const [savingPositions, setSavingPositions] = useState(false);
+  const [positionError, setPositionError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const gameId = game?.id;
+  const registrations = game?.registrations;
 
   useEffect(() => heading.current?.focus(), [gameId]);
+  useEffect(() => {
+    if (!registrations) return;
+    const mine = registrations.find((player) => player.playerId === userId);
+    setPositionDraft(mine?.positions?.length ? mine.positions : mine?.position ? [mine.position] : []);
+    setPositionError('');
+  }, [gameId, userId, registrations]);
 
   if (!game) {
     return (
@@ -67,6 +80,20 @@ export default function GameDetails({
   const closed = game.status !== 'open' && !full;
   const canManage = manage && userId === game.hostId && (game.status === 'open' || game.status === 'full');
   const needsPositions = sport === 'volleyball' && !joined && !full && !closed;
+  const myRegistration = game.registrations.find((player) => player.playerId === userId);
+  const currentPositions = myRegistration?.positions?.length
+    ? myRegistration.positions
+    : myRegistration?.position
+      ? [myRegistration.position]
+      : [];
+  const positionsChanged =
+    positionDraft.length !== currentPositions.length ||
+    positionDraft.some((position) => !currentPositions.includes(position));
+  const canEditPositions =
+    Boolean(onUpdatePositions) &&
+    sport === 'volleyball' &&
+    joined &&
+    (game.status === 'open' || game.status === 'full');
   const canSmartFill = Boolean(
     onSmartFill &&
     userId === game.hostId &&
@@ -175,6 +202,58 @@ export default function GameDetails({
             )}
           </div>
         </div>
+
+        {canEditPositions && (
+          <div className="game-detail-position-editor">
+            <fieldset className="signup-positions" disabled={savingPositions}>
+              <legend>我的位置 · 可随时调整</legend>
+              {VOLLEYBALL_SIGNUP_POSITIONS.map((id) => (
+                <label key={id}>
+                  <input
+                    type="checkbox"
+                    checked={positionDraft.includes(id)}
+                    onChange={(event) =>
+                      setPositionDraft(
+                        event.target.checked
+                          ? [...positionDraft, id]
+                          : positionDraft.filter((position) => position !== id),
+                      )
+                    }
+                  />
+                  {POSITION_LABELS[id]}
+                </label>
+              ))}
+              <small aria-live="polite">已选 {positionDraft.length} 个</small>
+              {positionError && (
+                <p className="game-detail-position-error" role="alert">
+                  {positionError}
+                </p>
+              )}
+            </fieldset>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={savingPositions || !positionsChanged}
+              onClick={() => {
+                const invalid = validateMyPositions(positionDraft);
+                if (invalid) {
+                  setPositionError(invalid);
+                  return;
+                }
+                if (!onUpdatePositions) return;
+                setPositionError('');
+                setSavingPositions(true);
+                void onUpdatePositions(game, positionDraft)
+                  .catch((cause: unknown) => {
+                    setPositionError(cause instanceof Error ? cause.message : '位置保存失败，请重试');
+                  })
+                  .finally(() => setSavingPositions(false));
+              }}
+            >
+              {savingPositions ? '保存中…' : '保存位置'}
+            </button>
+          </div>
+        )}
 
         {(joined || canSmartFill) && (
           <div className="game-detail-tools">
