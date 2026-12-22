@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyTeams } from './court';
 import { createDefaultDraft } from './draft';
-import { buildLineupSnapshot, parseLineupTeams, resolveLineup, rosterIdsOf } from './lineup';
+import { buildLineupSnapshot, lineupsDiffer, parseLineupTeams, resolveLineup, rosterIdsOf } from './lineup';
 import { buildPlan } from './plan';
 import type { PlayerInput } from './types';
 
@@ -78,5 +78,19 @@ describe('正式阵容：发布、恢复与失效', () => {
         ],
       ]),
     ).not.toBeNull();
+  });
+
+  it('能识别球员换位、位置或水平调整，未修改时返回 false', () => {
+    const base = makePlan();
+    expect(lineupsDiffer(base, base)).toBe(false);
+    const swapped = applyTeams(base, [base.teams[0].players.slice().reverse(), base.teams[1].players.slice()]);
+    expect(lineupsDiffer(swapped, base)).toBe(true);
+    const positioned = applyTeams(base, [
+      base.teams[0].players.map((player, index) =>
+        index === 0 ? { ...player, positions: ['libero' as const] } : player,
+      ),
+      base.teams[1].players.slice(),
+    ]);
+    expect(lineupsDiffer(positioned, base)).toBe(true);
   });
 });

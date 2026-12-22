@@ -4,7 +4,7 @@ import { createDefaultDraft } from '../domain/draft';
 import { applyTeams } from '../domain/court';
 import { buildPlan } from '../domain/plan';
 import type { PlayerInput, Plan } from '../domain/types';
-import { buildLineupSnapshot, resolveLineup, rosterIdsOf, type LineupSnapshot } from '../domain/lineup';
+import { buildLineupSnapshot, lineupsDiffer, resolveLineup, rosterIdsOf, type LineupSnapshot } from '../domain/lineup';
 import { fetchLineup, publishLineup, subscribeLineup } from '../data/lineups';
 import { TacticalCourt } from './TacticalCourt';
 
@@ -116,6 +116,13 @@ export function RegisteredCourt({
 
   const plan = localPlan ?? resolved.plan;
   const status = resolved.status;
+  const hasUnsyncedChanges = Boolean(localPlan && lineupsDiffer(plan, resolved.plan));
+
+  function handleDiscard() {
+    setLocalPlan(null);
+    setMessage(status === 'official' ? '已撤销未同步调整，恢复为正式阵容。' : '已撤销未同步调整，恢复为当前自动分队。');
+    setSyncError('');
+  }
 
   const handleEdit = useCallback(
     (rows: PlayerInput[][] | null) => {
@@ -139,7 +146,7 @@ export function RegisteredCourt({
       const snapshot = buildLineupSnapshot(game.id, plan, { id: currentUserId ?? '', name: currentUserName ?? '队长' });
       const saved = await publishLineup(snapshot);
       setOfficial(saved);
-      setMessage('正式阵容已发布，其余队员的页面会自动同步。');
+      setMessage('已确认并同步给所有已报名球友，他们的页面会自动更新。');
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : '正式阵容发布失败，请重试。');
     } finally {
@@ -157,10 +164,10 @@ export function RegisteredCourt({
 
   const guideText = isHost
     ? status === 'official'
-      ? '你正在查看正式阵容；继续调整站位后，可再次发布覆盖。'
+      ? '你正在查看正式阵容；移动站位后点击“确认同步给所有人”，其他队员会立即看到更新。'
       : status === 'stale'
-        ? '请重新确认站位并发布正式阵容，所有队员会立即看到更新。'
-        : '调整好站位后点“发布正式阵容”，所有已报名队员会看到同一份阵容。'
+        ? '报名名单有变化，请重新确认站位并点击“确认同步给所有人”。'
+        : '调整好站位后点击“确认同步给所有人”，所有已报名队员会看到同一份阵容。'
     : status === 'official'
       ? '你正在查看队长发布的正式阵容；带“我”标记的位置就是你的站位，个人调整仅在本页生效。'
       : '个人可以在这里模拟调整；正式阵容由队长发布后会在所有队员页面同步。';
@@ -179,7 +186,13 @@ export function RegisteredCourt({
             disabled={publishing || !loaded || !base.teams.length}
             onClick={() => void handlePublish()}
           >
-            {publishing ? '发布中…' : status === 'official' ? '更新正式阵容' : '发布正式阵容'}
+            {publishing
+              ? '同步中…'
+              : hasUnsyncedChanges
+                ? '确认同步给所有人'
+                : status === 'official'
+                  ? '更新正式阵容'
+                  : '发布正式阵容'}
           </button>
         )}
       </div>
@@ -195,6 +208,22 @@ export function RegisteredCourt({
         </p>
       )}
       <TacticalCourt plan={plan} draft={draft} onEdit={handleEdit} currentUserId={currentUserId} />
+      {isHost && hasUnsyncedChanges && (
+        <div className="lineup-confirm" role="status" aria-live="polite">
+          <div className="lineup-confirm__copy">
+            <strong>阵容已调整，尚未同步</strong>
+            <span>确认后，所有已报名球友的页面都会立即显示当前阵容。</span>
+          </div>
+          <div className="lineup-confirm__actions">
+            <button type="button" className="btn" disabled={publishing} onClick={handleDiscard}>
+              撤销调整
+            </button>
+            <button type="button" className="btn primary" disabled={publishing} onClick={() => void handlePublish()}>
+              {publishing ? '同步中…' : '确认同步给所有人'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

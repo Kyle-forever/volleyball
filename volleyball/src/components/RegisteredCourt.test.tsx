@@ -48,6 +48,8 @@ it('真实报名不足时用空缺补位，退出后重新计算', () => {
 it('当前球员在球场上高亮自己的位置，只有发起人看到发布入口', () => {
   expect(render('0', 4)).toContain('tc-me-tag');
   expect(render('captain', 4)).toContain('发布正式阵容');
+  expect(render('captain', 4)).toContain('确认同步给所有人');
+  expect(render('0', 4)).not.toContain('确认同步给所有人');
   expect(render('0', 4)).not.toContain('发布正式阵容');
   expect(render('visitor', 4)).not.toContain('发布正式阵容');
 });

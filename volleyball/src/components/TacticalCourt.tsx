@@ -1,7 +1,17 @@
 import { useState, type CSSProperties } from 'react';
 import { courtSlotLabel, POSITION_LABELS, POSITIONS, type Draft, type Plan, type PlayerInput } from '../domain/types';
 import { buildPlan, rotationTimeLabel } from '../domain/plan';
-import { applyTeams, balance, changePlayerPosition, courtOrder, gaps, shuffle, spots, suggestedRoles, swap } from '../domain/court';
+import {
+  applyTeams,
+  balance,
+  changePlayerPosition,
+  courtOrder,
+  gaps,
+  shuffle,
+  spots,
+  suggestedRoles,
+  swap,
+} from '../domain/court';
 import './TacticalCourt.css';
 
 export interface CourtControls {
@@ -342,7 +352,8 @@ export function TacticalCourt({
       <div className="tc-meta">
         角标为站位编号，空缺参与轮转，不计入人数和均值。
         {estimated > 0 ? '“估”为预估球员（' + estimated + ' 人），' : ''}
-        “拟”为建议位置，待补指尚无人明确偏好。未填水平默认 3 分，满分 5 分。分队仅在本页调整，轮换为站位演示。
+        “拟”为建议位置，待补指尚无人明确偏好。未填水平默认 3 分，满分 5
+        分。站位调整可先预览，由队长确认同步后生效；轮换为站位演示。
       </div>
     </section>
   );
