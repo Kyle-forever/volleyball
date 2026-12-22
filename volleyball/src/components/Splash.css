@@ -1,0 +1,100 @@
+/* 让浏览器合成各个静态 SVG，避免在同一 SVG 内逐帧重绘路径。 */
+.splash .splash__ring {
+  position: relative;
+  display: block;
+  filter: none;
+  transition: none;
+}
+.splash .splash__ring > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: center;
+  animation: splash-spin 18s linear infinite;
+  will-change: transform;
+}
+.splash .splash__ring .orbit-track {
+  animation-duration: 60s;
+  animation-direction: reverse;
+}
+.splash .splash__ring .orbit-dots {
+  animation-duration: 28s;
+  animation-direction: reverse;
+}
+.splash .splash__track {
+  animation: none;
+}
+.splash .splash__button {
+  transition: transform 0.45s cubic-bezier(0.2, 0.85, 0.3, 1.15);
+  animation-duration: 0.55s;
+}
+.splash .splash__button:hover .splash__ring,
+.splash.is-burst .splash__button .splash__ring,
+.splash.is-burst .splash__button[type='button'] {
+  filter: none;
+}
+/* 渐变光晕只变透明度，避免连续计算大半径阴影。 */
+.splash .splash__button::before {
+  content: '';
+  position: absolute;
+  inset: -30%;
+  pointer-events: none;
+  background: radial-gradient(circle, transparent 22%, #ffeab2a8 33%, #ffda7e45 41%, transparent 66%);
+  opacity: 0.12;
+  transition: opacity 0.32s ease;
+}
+.splash .splash__button:hover::before {
+  opacity: 0.28;
+}
+.splash.is-burst .splash__button::before {
+  opacity: 1;
+}
+.splash.is-burst .splash__ripple {
+  animation: orbit-wave 0.9s cubic-bezier(0.17, 0.67, 0.36, 1) both;
+}
+@keyframes orbit-wave {
+  from {
+    opacity: 0.85;
+    transform: scale(0.6);
+  }
+  70% {
+    opacity: 0.32;
+  }
+  to {
+    opacity: 0;
+    transform: scale(4.3);
+  }
+}
+.splash .splash__flash {
+  inset: auto;
+  width: min(85vmin, 640px);
+  aspect-ratio: 1;
+}
+.splash.is-burst .splash__flash {
+  animation: orbit-light 0.95s ease-out both;
+}
+@keyframes orbit-light {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  44% {
+    opacity: 0.87;
+  }
+  to {
+    opacity: 0.94;
+    transform: scale(2.4);
+  }
+}
+.splash.is-leaving {
+  transition-duration: 0.4s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash .splash__ring > svg {
+    will-change: auto;
+  }
+  .splash .splash__button::before {
+    transition: none;
+  }
+}

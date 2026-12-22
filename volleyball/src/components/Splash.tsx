@@ -1,3 +1,4 @@
+import './Splash.css';
 import { useEffect, useRef, useState } from 'react';
 import { SPORT_COLORS, SPORT_ORDER } from '../domain/sportTheme';
 
@@ -49,8 +50,8 @@ export function Splash({ onFinish }: { onFinish: () => void }) {
     rememberSplash();
 
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    const leaveAt = reduce ? 120 : 900;
-    const finishAt = reduce ? 380 : 1450;
+    const leaveAt = reduce ? 0 : 700;
+    const finishAt = reduce ? 30 : 1160;
 
     setBurst(true);
     timers.current.push(
@@ -73,7 +74,7 @@ export function Splash({ onFinish }: { onFinish: () => void }) {
           <span
             key={sport}
             className="splash__ripple"
-            style={{ color: SPORT_COLORS[sport], animationDelay: `${index * 55}ms` }}
+            style={{ color: SPORT_COLORS[sport], animationDelay: `${index * 45}ms` }}
           />
         ))}
       </div>
@@ -88,9 +89,11 @@ export function Splash({ onFinish }: { onFinish: () => void }) {
           if (event.key === 'Tab') event.preventDefault();
         }}
       >
-        <svg className="splash__ring" viewBox="0 0 240 240" aria-hidden="true">
-          <circle className="splash__track" cx="120" cy="120" r="106" />
-          <g className="splash__segments">
+        <span className="splash__ring" aria-hidden="true">
+          <svg className="orbit-track" viewBox="0 0 240 240">
+            <circle className="splash__track" cx="120" cy="120" r="106" />
+          </svg>
+          <svg className="orbit-colors" viewBox="0 0 240 240">
             <g transform="rotate(-90 120 120)">
               {SPORT_ORDER.map((sport, index) => (
                 <circle
@@ -106,8 +109,8 @@ export function Splash({ onFinish }: { onFinish: () => void }) {
                 />
               ))}
             </g>
-          </g>
-          <g className="splash__dots">
+          </svg>
+          <svg className="orbit-dots" viewBox="0 0 240 240">
             {SPORT_ORDER.map((sport, index) => {
               const angle = (((index + 0.5) * SEGMENT * 3.6 - 90) * Math.PI) / 180;
               return (
@@ -121,9 +124,9 @@ export function Splash({ onFinish }: { onFinish: () => void }) {
                 />
               );
             })}
-          </g>
-          <circle className="splash__core" cx="120" cy="120" r="34" />
-        </svg>
+            <circle className="splash__core" cx="120" cy="120" r="34" />
+          </svg>
+        </span>
       </button>
     </div>
   );
