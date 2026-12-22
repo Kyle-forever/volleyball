@@ -141,6 +141,18 @@ function writeDemoGames(games: Game[]): void {
   }
 }
 
+/** 仅本地演示模式使用：改期确认后同步更新本地球局时间。 */
+export function updateLocalGameStartTime(gameId: string, startsAt: string): void {
+  const games = readDemoGames();
+  const target = games.find((game) => game.id === gameId);
+  if (!target) throw new Error('球局不存在');
+  target.startsAt = startsAt;
+  writeDemoGames(games);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new StorageEvent('storage', { key: DEMO_STORAGE_KEY }));
+  }
+}
+
 function seedDemoGames(): Game[] {
   const base = new Date();
   base.setMinutes(0, 0, 0);

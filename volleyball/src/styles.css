@@ -5857,3 +5857,212 @@ textarea:focus-visible {
     transform: none;
   }
 }
+
+.reschedule-panel {
+  margin: 18px 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+}
+
+.reschedule-head h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.reschedule-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.reschedule-alert {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(185, 107, 79, 0.35);
+  border-radius: 12px;
+  background: rgba(185, 107, 79, 0.08);
+}
+
+.reschedule-alert--bad {
+  border-color: rgba(185, 107, 79, 0.65);
+  background: rgba(185, 107, 79, 0.16);
+}
+
+.reschedule-alert strong {
+  display: block;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.reschedule-alert p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.reschedule-hint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.reschedule-error {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(185, 107, 79, 0.12);
+  color: #8a3f2a;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.reschedule-notice,
+.reschedule-result {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--lime-ink);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.reschedule-poll,
+.reschedule-create {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel-2);
+}
+
+.reschedule-poll-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.reschedule-poll-head h3,
+.reschedule-create h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.reschedule-poll-head span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.reschedule-poll-meta {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.reschedule-options {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reschedule-options li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.reschedule-option,
+.reschedule-candidate {
+  display: flex;
+  flex: 1;
+  min-width: 180px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+}
+
+.reschedule-option {
+  cursor: pointer;
+}
+
+.reschedule-option:hover {
+  border-color: var(--lime-ink);
+}
+
+.reschedule-option.is-selected {
+  border-color: var(--lime-ink);
+  box-shadow: inset 0 0 0 1px var(--lime-ink);
+  color: var(--lime-ink);
+}
+
+.reschedule-option small,
+.reschedule-candidate small {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.reschedule-confirm {
+  flex-shrink: 0;
+}
+
+.reschedule-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.reschedule-reason {
+  display: block;
+  margin: 10px 0;
+  font-size: 12px;
+}
+
+.reschedule-reason input {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.lineup-only-note {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.game-chat-system {
+  margin: 8px 0;
+  list-style: none;
+  text-align: center;
+}
+
+.game-chat-system p {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+

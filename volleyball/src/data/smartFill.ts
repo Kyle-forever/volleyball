@@ -233,7 +233,7 @@ function smartFillError(
   const code = error?.code ?? '';
   const message = error?.message ?? '';
   if (code === '42P01' || code === 'PGRST205' || code === '42703' || code === 'PGRST204' || code === 'PGRST202') {
-    return new Error('智能补人功能尚未启用：请先在 Supabase SQL Editor 执行 202612160012_smart_fill_invites.sql。');
+    return new Error('排球智能补人功能尚未启用：请先在 Supabase SQL Editor 执行 202612160012_smart_fill_invites.sql。');
   }
   if (code === '42501' || /row-level security/i.test(message)) {
     return new Error(message || '当前操作没有权限，请刷新后重试。');

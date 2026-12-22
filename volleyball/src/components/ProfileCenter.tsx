@@ -513,12 +513,12 @@ export function ProfileCenter({
                 />
                 <span>
                   <strong>接收球局邀请</strong>
-                  <small>开启后，球局发起人可在「智能补人」中邀请你；默认关闭。</small>
+                  <small>开启后，球局发起人可在「排球智能补人」中邀请你；默认关闭。</small>
                 </span>
               </label>
               <div className="availability-picker">
                 <span className="profile-field-note">
-                  每周可约时段（可选，用于智能补人匹配参考，不会直接展示给其他球友）
+                  每周可约时段（可选，用于排球智能补人的位置缺口匹配参考，不会直接展示给其他球友）
                 </span>
                 <div className="availability-grid" role="group" aria-label="每周可约时段">
                   {WEEKDAY_LABELS.map((day, dayIndex) => (

@@ -38,6 +38,7 @@ it('队长与队员可以演练，旁观者和其他项目不显示排球场', (
   expect(render('0', 4)).toContain('排球动态分队');
   expect(render('visitor', 4)).not.toContain('双方轮转');
   expect(render('0', 4, 'football')).not.toContain('双方轮转');
+  expect(render('0', 4, 'football')).toContain('正式阵容同步与站位演示目前仅支持排球');
 });
 it('真实报名不足时用空缺补位，退出后重新计算', () => {
   for (const count of [1, 2, 3, 4, 5, 6]) {

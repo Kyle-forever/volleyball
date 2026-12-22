@@ -36,6 +36,7 @@
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | 自然语言组局   | 一句话解析成结构化草稿；LLM 不可用时自动回退本地解析                                                                                                                                                             | `volleyball/src/domain/intent.ts`、`volleyball/src/data/intent.ts`                                                                                     |
 | 风况时段决策   | 按球局开始时间取预报窗口，给出“适合开局 / 谨慎确认 / 建议改期”和触发原因                                                                                                                                         | `volleyball/src/domain/weather.ts`                                                                                                          |
+| 发布后天气改期 | 发布后天气变化时详情页提醒所有人；发起人发起改期投票，报名球友投票或保留原时间；确认后更新球局时间并按新时间重新分队 | `volleyball/src/domain/reschedule.ts`、`volleyball/src/data/reschedule.ts`、`volleyball/src/components/ReschedulePanel.tsx` |
 | 可解释分队     | 先按实力蛇形均衡，再做位置修复与局部搜索；输出每队角色分布与平均经验；可视化球场点选球员可自行修改位置、水平并换位                                                                                                   | `volleyball/src/domain/plan.ts`、`volleyball/src/components/TacticalCourt.tsx`                                                                         |
 | 轮换安排       | 圆桌轮转算法生成每局对局与轮休，保证上场次数均衡                                                                                                                                                                 | `volleyball/src/domain/plan.ts`                                                                                                             |
 | 方案 diff      | 人数/报名变化后展示“变了什么”，由组织者决定是否接受                                                                                                                                                              | `volleyball/src/domain/diff.ts`                                                                                                             |
@@ -48,9 +49,9 @@
 | 自定义场地数量 | 草稿与发布支持设置最多同时开 1—6 块场地，超出命名球场的部分按虚拟槽位排轮换                                                                                                                                      | `volleyball/src/domain/draft.ts`、`volleyball/src/domain/plan.ts`、`volleyball/src/components/Planner.tsx`                                                        |
 | 个人中心       | 从“我的”或右上角头像进入，查看我发起/我报名的球局统计与列表，编辑昵称、水平和位置偏好，上传头像与背景图                                                                                                          | `volleyball/src/components/ProfileCenter.tsx`、`volleyball/src/domain/profile.ts`、`volleyball/src/data/games.ts`                                                 |
 | 球友社区与球友 | 顶部“社区”进入论坛发帖/评论/点赞，支持查看我的帖子和搜索帖子，点击帖子/评论作者头像可查看主页并加好友；顶部“球友”进入球友搜索、好友申请与私信，头像可查看对方公开主页；顶部“球友/社区”显示好友申请与评论消息提醒 | `volleyball/src/components/CommunityModal.tsx`、`volleyball/src/components/PublicProfileModal.tsx`、`volleyball/src/domain/community.ts`、`volleyball/src/data/community.ts` |
-| AI 智能补人    | 排球球局房主按位置缺口、可约时段、好友关系、水平和历史活跃获得可解释推荐；发送球局邀请卡片，接受后自动报名并可继续私信                                                                                           | `volleyball/src/domain/smartFill.ts`、`volleyball/src/data/smartFill.ts`、`volleyball/src/components/SmartFillModal.tsx`                                          |
+| AI 智能补人（排球位置缺口分析） | 仅支持排球：房主先看排球位置缺口，再结合可约时段、好友关系、水平和历史活跃获得可解释推荐；发送球局邀请卡片，接受后自动报名并可继续私信 | `volleyball/src/domain/smartFill.ts`、`volleyball/src/data/smartFill.ts`、`volleyball/src/components/SmartFillModal.tsx`                                          |
 | 用户画像与推荐 | 汇总常用运动、擅长位置、空闲时间、参与频率、常一起打球的球友和个人水平；首页推荐契合的球局，可查看或标记暂不感兴趣                                                                                               | `volleyball/src/domain/userInsights.ts`、`volleyball/src/components/RecommendationCard.tsx`、`volleyball/src/components/ProfileCenter.tsx`                        |
-| 正式阵容同步   | 队长在模拟站位页发布正式阵容，所有已报名队员实时同步并高亮自己的位置；队长可以调整所有球员站位、轮转和分队，普通成员只能调整自己的站位（可与同队球员或同队空位互换）和位置偏好；报名名单变化后自动标记失效并提示重新发布 | `volleyball/src/domain/lineup.ts`、`volleyball/src/data/lineups.ts`、`volleyball/src/components/RegisteredCourt.tsx`                                              |
+| 正式阵容同步   | 仅支持排球：队长在模拟站位页发布正式阵容，所有已报名队员实时同步并高亮自己的位置；队长可以调整所有球员站位、轮转和分队，普通成员只能调整自己的站位（可与同队球员或同队空位互换）和位置偏好；报名名单变化后自动标记失效并提示重新发布，其他运动安全降级为“仅支持排球”提示 | `volleyball/src/domain/lineup.ts`、`volleyball/src/data/lineups.ts`、`volleyball/src/components/RegisteredCourt.tsx`                                              |
 | 球局修改与位置 | 房主发布球局后可修改开始时间、地点、室内外和场地；已报名的排球球友可在球局详情中随时调整自己的位置偏好                                                                                                             | `volleyball/src/domain/gameEdit.ts`、`volleyball/src/components/GameManagement.tsx`、`volleyball/src/components/GameDetails.tsx`                                  |
 | 全站刷新       | 任意页面与弹窗右下角常驻刷新按钮：重新拉取最新球局、天气、账号资料与历史，并让当前挂载的聊天、社区、个人中心、补人、球友主页等数据同步刷新                                                                       | `volleyball/src/data/refreshBus.ts`、`volleyball/src/components/RefreshButton.tsx`                                                                     |
 
@@ -83,9 +84,16 @@
 - 顶部“球友”显示待处理的好友申请数量，“社区”显示自己帖子收到的未读评论数量；社区弹窗里的“评论消息”区会列出最近评论，打开后自动标记为已读。
 - 评论已读状态存放在 `community_comment_reads` 表，需要先执行迁移 `202612150011_community_notifications.sql`；若提示消息提醒尚未启用，就是尚未执行该迁移。
 
-### AI 智能补人与球局邀请说明
+### 发布后天气改期说明
 
-- 首版仅支持排球球局。房主在未满员、未开局且尚未开始的球局详情中点击「AI 智能补人」，系统根据位置缺口、明确标记的可约时段、好友关系、水平和历史活跃给出可解释推荐；历史活跃时段只给弱参考，不会冒充“有空”。
+- 已发布、未开始且未结束的球局详情页会显示「开球前天气与改期」：所有访问者能看到当前天气提醒；登录并已报名的球友可以查看改期投票，发起人可发起投票并确认最终时段。
+- 仅室外球局在天气不为“适合开局”时由发起人发起改期；候选时段最多 2 个，由现有天气数据自动挑选，报名球友也可以投票“保留原时间”。
+- 投票事件通过局内聊天同步给报名球友；发起人确认改期后会更新球局开始时间，正式阵容随之失效并按新时间重新自动分队。
+- 该功能复用现有 `game_messages`、球局更新与正式阵容表，不需要新的 SQL 迁移。
+
+### AI 智能补人与球局邀请说明（排球位置缺口分析，仅支持排球）
+
+- 首版仅支持排球球局，做的是**排球位置缺口分析**：房主在未满员、未开局且尚未开始的球局详情中点击「AI 智能补人 · 排球位置缺口分析」，系统先分析主攻、副攻、二传、接应、自由人等位置的缺口，再结合明确标记的可约时段、好友关系、水平和历史活跃给出可解释推荐；历史活跃时段只给弱参考，不会冒充“有空”。非排球球局不显示该入口。
 - 推荐完全由确定性规则评分，不调用大模型；每条推荐展示分数档位和匹配依据，房主可自行选择是否邀请。
 - 在个人中心「球友提醒」一栏可开启「接收球局邀请」并勾选每周上午/下午/晚上可约时段；未开启的球友不会被推荐或邀请。
 - 发送邀请后会在私信中生成邀请卡片；对方可接受（自动报名球局，由 RPC 处理满员与并发）或填写原因拒绝，房主可撤回未回复的邀请，24 小时未处理自动过期。接受过邀请的双方即使不是好友也可继续私信。
@@ -218,7 +226,7 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 
 ## 测试与质量
 
-- 148 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选、球友主页、智能补人规则、可约时段校验、用户画像与球局推荐、球场站位规则、手动位置调整、球局修改与自主位置、成员站位权限、全站刷新与首屏渲染；
+- 156 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、发布后改期协商、正式阵容同步与非排球降级、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选、球友主页、排球位置缺口分析与智能补人规则、可约时段校验、用户画像与球局推荐、球场站位规则、手动位置调整、球局修改与自主位置、成员站位权限、全站刷新与首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 

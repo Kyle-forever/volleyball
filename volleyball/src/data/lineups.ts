@@ -103,6 +103,25 @@ export async function publishLineup(snapshot: LineupSnapshot): Promise<LineupSna
   return lineupFromRow(data) ?? snapshot;
 }
 
+/** 改期后清除正式阵容，让所有人回到按最新时间重算的自动分队。 */
+export async function clearLineup(gameId: string): Promise<void> {
+  if (isLocal()) {
+    const store = readDemoLineups();
+    if (Object.prototype.hasOwnProperty.call(store, gameId)) {
+      delete store[gameId];
+      try {
+        localStorage.setItem(DEMO_LINEUP_KEY, JSON.stringify(store));
+      } catch {
+        /* 本地存储不可用时忽略即可 */
+      }
+    }
+    return;
+  }
+  const { error } = await supabase!.from('game_lineups').delete().eq('game_id', gameId);
+  if (error?.code === 'PGRST205' || error?.code === '42P01') return;
+  if (error) throw lineupError(error, '正式阵容清除失败，请刷新后重试。');
+}
+
 export function subscribeLineup(gameId: string, refresh: () => void): () => void {
   if (isLocal()) {
     const handler = (event: StorageEvent) => {

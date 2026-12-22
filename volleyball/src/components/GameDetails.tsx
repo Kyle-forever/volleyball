@@ -9,6 +9,7 @@ import { assessWeather, sliceWindow, type HourlySeries } from '../domain/weather
 import { GameManagement } from './GameManagement';
 import type { GameManagementAction } from '../data/gameManagement';
 import { GameFeasibility } from './GameFeasibility';
+import { ReschedulePanel } from './ReschedulePanel';
 import { COURT_LABELS, POSITION_LABELS, VOLLEYBALL_SIGNUP_POSITIONS, type PositionId } from '../domain/types';
 import { validateMyPositions } from '../domain/gameEdit';
 
@@ -26,6 +27,7 @@ interface GameDetailsProps {
   forecast: HourlySeries | null;
   onJoin: (game: Game, positions: PositionId[]) => void;
   onSmartFill?: () => void;
+  onRescheduled?: (gameId: string, startsAt: string) => void | Promise<void>;
 }
 
 export default function GameDetails({
@@ -42,6 +44,7 @@ export default function GameDetails({
   manage,
   onUpdatePositions,
   onSmartFill,
+  onRescheduled,
 }: GameDetailsProps) {
   const [positions, setPositions] = useState<PositionId[]>([]);
   const [positionDraft, setPositionDraft] = useState<PositionId[]>([]);
@@ -266,9 +269,9 @@ export default function GameDetails({
               <div className="game-smart-fill-entry">
                 <div className="game-smart-fill-copy">
                   <strong>
-                    <span aria-hidden="true">✦</span> AI 智能补人
+                    <span aria-hidden="true">✦</span> AI 智能补人 · 排球位置缺口分析
                   </strong>
-                  <small>按位置缺口、可约时段和好友关系推荐球友，并通过私信发送邀请。</small>
+                  <small>先分析排球位置缺口，再按可约时段和好友关系推荐球友，并通过私信发送邀请。</small>
                 </div>
                 <button type="button" className="btn primary" onClick={onSmartFill}>
                   开始补人
@@ -308,21 +311,28 @@ export default function GameDetails({
           </ul>
         )}
       </section>
-      {(joined || (userId && userId === game.hostId)) && !closed && sport === 'volleyball' && (
-        <details className="tc-detail">
-          <summary>正式阵容与站位 · {count} 人已报名</summary>
-          {count > 0 ? (
-            <DetailBoundary
-              court
-              key={JSON.stringify([game.id, game.registrations, game.courtIds, game.startsAt, game.durationMin])}
-            >
-              <RegisteredCourt game={game} currentUserId={userId} currentUserName={userName} />
-            </DetailBoundary>
-          ) : (
-            <p>首位球友报名后即可模拟站位。</p>
-          )}
-        </details>
+      {onRescheduled && (
+        <ReschedulePanel game={game} userId={userId} forecast={forecast} onRescheduled={onRescheduled} />
       )}
+      {(joined || (userId && userId === game.hostId)) &&
+        !closed &&
+        (sport === 'volleyball' ? (
+          <details className="tc-detail">
+            <summary>正式阵容与站位 · {count} 人已报名</summary>
+            {count > 0 ? (
+              <DetailBoundary
+                court
+                key={JSON.stringify([game.id, game.registrations, game.courtIds, game.startsAt, game.durationMin])}
+              >
+                <RegisteredCourt game={game} currentUserId={userId} currentUserName={userName} />
+              </DetailBoundary>
+            ) : (
+              <p>首位球友报名后即可模拟站位。</p>
+            )}
+          </details>
+        ) : (
+          <p className="lineup-only-note">正式阵容同步与站位演示目前仅支持排球，其他运动暂不提供。</p>
+        ))}
       {canManage && <GameManagement game={game} manage={(action) => manage(game, action)} />}
       {!closed && <GameFeasibility estimate={estimate} signedIn={Boolean(userId)} onAuth={onAuth} />}
     </section>

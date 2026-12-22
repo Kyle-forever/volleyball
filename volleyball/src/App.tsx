@@ -766,6 +766,18 @@ export default function App() {
     [user, mode, loadGames, notify],
   );
 
+  const handleRescheduled = useCallback(
+    async (gameId: string, startsAt: string) => {
+      const normalized = new Date(startsAt).toISOString();
+      setGames((current) =>
+        current.map((item) => (item.id === gameId ? { ...item, startsAt: normalized } : item)),
+      );
+      notify('球局时间已更新，正式阵容已失效并等待发起人重新发布');
+      await loadGames();
+    },
+    [loadGames, notify],
+  );
+
   const handleCreateSession = useCallback(() => {
     if (!activeGame) return;
     if ((activeGame.sport ?? 'volleyball') === 'volleyball' && activeGame.registrations.length < 4) {
@@ -955,6 +967,7 @@ export default function App() {
             forecast={series}
             onJoin={(game, positions) => void handleJoin(game, positions)}
             onSmartFill={user && detailId ? () => setSmartFillId(detailId) : undefined}
+            onRescheduled={handleRescheduled}
           />
         </DetailBoundary>
       )}
@@ -1219,7 +1232,7 @@ export default function App() {
           <PoseReviewModal onClose={() => setPoseOpen(false)} />
         </Suspense>
       )}
-      {smartFillGame && user && (
+      {smartFillGame && user && (smartFillGame.sport ?? 'volleyball') === 'volleyball' && (
         <Suspense
           fallback={
             <div className="modal-back">

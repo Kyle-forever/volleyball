@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { formatDayTime } from '../domain/draft';
-import { SPORTS } from '../domain/sports';
 import {
   INVITE_MESSAGE_MAX,
   diagnoseGame,
@@ -191,11 +190,11 @@ export function SmartFillModal({ user, game, games, onClose, onChanged }: SmartF
     >
       <section className="smart-fill-modal" role="dialog" aria-modal="true" aria-labelledby="smart-fill-title">
         <header className="smart-fill-head">
-          <p className="eyebrow">AI 智能补人</p>
-          <h2 id="smart-fill-title">给「{game.title}」找一位合适的球友</h2>
+          <p className="eyebrow">AI 智能补人 · 排球位置缺口分析</p>
+          <h2 id="smart-fill-title">给「{game.title}」找一位合适的排球球友</h2>
           <p>
-            {SPORTS[game.sport ?? 'volleyball'].label} · 已报名 {diagnosis.registered} / {diagnosis.target} 人 ·
-            规则匹配 + 可解释推荐，邀请通过私信发送。
+            仅支持排球 · 已报名 {diagnosis.registered} / {diagnosis.target} 人 · 先分析排球位置缺口，再按可约时段和
+            好友关系给出可解释推荐，邀请通过私信发送。
           </p>
           <button type="button" className="smart-fill-close" aria-label="关闭智能补人" onClick={onClose}>
             ×
@@ -214,12 +213,12 @@ export function SmartFillModal({ user, game, games, onClose, onChanged }: SmartF
         )}
 
         {loading ? (
-          <p className="community-loading">正在分析位置缺口和候选球友…</p>
+          <p className="community-loading">正在分析排球位置缺口和候选球友…</p>
         ) : (
           <>
             {diagnosis.missing > 0 && diagnosis.positionGaps.length > 0 && (
               <div className="smart-fill-gaps">
-                <strong>位置缺口</strong>
+                <strong>排球位置缺口分析</strong>
                 {diagnosis.positionGaps.map((gap) => (
                   <span key={gap.position} className="smart-fill-gap">
                     {gap.label} × {gap.count}

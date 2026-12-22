@@ -38,13 +38,38 @@ export function RegisteredCourt({
   currentUserId?: string;
   currentUserName?: string;
 }) {
+  if ((game.sport ?? 'volleyball') !== 'volleyball') {
+    return (
+      <div className="lineup-sync">
+        <div className="lineup-sync-head">
+          <div>
+            <strong>正式阵容同步</strong>
+            <span className="lineup-status">仅支持排球</span>
+          </div>
+        </div>
+        <p className="lineup-guide">正式阵容发布、同步与站位演示目前仅支持排球，其他运动暂不提供。</p>
+      </div>
+    );
+  }
+  return <VolleyballCourt game={game} currentUserId={currentUserId} currentUserName={currentUserName} />;
+}
+
+function VolleyballCourt({
+  game,
+  currentUserId,
+  currentUserName,
+}: {
+  game: Game;
+  currentUserId?: string;
+  currentUserName?: string;
+}) {
   const isHost = Boolean(currentUserId && currentUserId === game.hostId);
 
   const { draft, base, rosterIds } = useMemo(() => {
     const courtIds = game.courtIds?.length ? game.courtIds : [game.court];
     const draft = {
       ...createDefaultDraft(),
-      sport: 'volleyball' as const,
+      sport: game.sport ?? 'volleyball',
       startsAt: game.startsAt,
       durationMin: game.durationMin ?? 120,
       courtIds,

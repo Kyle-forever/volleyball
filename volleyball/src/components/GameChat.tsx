@@ -9,6 +9,7 @@ import {
 } from '../data/chat';
 import type { Game } from '../data/games';
 import { subscribeRefresh } from '../data/refreshBus';
+import { formatRescheduleChatMessage, isRescheduleMessageBody } from '../domain/reschedule';
 
 interface GameChatProps {
   game: Game | null;
@@ -158,6 +159,15 @@ function ChatRoom({ game, userId }: { game: Game; userId: string }) {
         <ol>
           {messages.map((message) => {
             const own = message.sender_id === userId;
+            if (isRescheduleMessageBody(message.body)) {
+              const systemText = formatRescheduleChatMessage(message.body);
+              if (!systemText) return null;
+              return (
+                <li key={message.id} className="game-chat-system">
+                  <p>{systemText}</p>
+                </li>
+              );
+            }
             return (
               <li key={message.id} className={own ? 'own-message' : undefined}>
                 <div className="game-chat-message-meta">
