@@ -5694,10 +5694,10 @@ textarea:focus-visible {
   align-items: center;
   gap: 8px;
   padding: 10px 16px 10px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(196, 210, 141, 0.38);
   border-radius: 999px;
-  background: linear-gradient(180deg, #405246 0%, var(--dark) 100%);
-  color: #f4f1e8;
+  background: linear-gradient(180deg, #1e3127 0%, #14231b 100%);
+  color: #f7f4ea;
   font: inherit;
   font-size: 13px;
   font-weight: 700;
@@ -5715,9 +5715,9 @@ textarea:focus-visible {
 
 .refresh-fab:hover:not(:disabled) {
   transform: translateY(-2px);
-  background: linear-gradient(180deg, #485c4e 0%, #3a4d42 100%);
+  background: linear-gradient(180deg, #264032 0%, #182a20 100%);
   box-shadow:
-    0 14px 32px rgba(40, 53, 45, 0.3),
+    0 14px 32px rgba(20, 35, 27, 0.42),
     inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
@@ -5742,7 +5742,8 @@ textarea:focus-visible {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
+  background: #c4d28d;
+  color: #1e3127;
 }
 
 .refresh-fab__icon svg {
