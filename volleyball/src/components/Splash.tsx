@@ -27,7 +27,6 @@ const SEGMENT = 100 / SPORT_ORDER.length;
 const SEGMENT_GAP = 3.4;
 
 export function Splash({ onFinish }: { onFinish: () => void }) {
-  const [burst, setBurst] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const started = useRef(false);
   const timers = useRef<number[]>([]);
@@ -50,35 +49,22 @@ export function Splash({ onFinish }: { onFinish: () => void }) {
     rememberSplash();
 
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    const leaveAt = reduce ? 0 : 700;
-    const finishAt = reduce ? 30 : 1160;
+    if (reduce) {
+      onFinish();
+      return;
+    }
 
-    setBurst(true);
-    timers.current.push(
-      window.setTimeout(() => setLeaving(true), leaveAt),
-      window.setTimeout(() => onFinish(), finishAt),
-    );
+    setLeaving(true);
+    timers.current.push(window.setTimeout(onFinish, 460));
   };
 
   return (
     <div
-      className={`splash${burst ? ' is-burst' : ''}${leaving ? ' is-leaving' : ''}`}
+      className={`splash${leaving ? ' is-leaving' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="进入野球局"
     >
-      <div className="splash__flash" aria-hidden="true" />
-
-      <div className="splash__ripples" aria-hidden="true">
-        {SPORT_ORDER.map((sport, index) => (
-          <span
-            key={sport}
-            className="splash__ripple"
-            style={{ color: SPORT_COLORS[sport], animationDelay: `${index * 45}ms` }}
-          />
-        ))}
-      </div>
-
       <button
         ref={buttonRef}
         className="splash__button"
