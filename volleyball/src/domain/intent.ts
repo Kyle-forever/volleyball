@@ -20,7 +20,7 @@ const WEEKDAYS: Record<string, number> = {
   六: 6,
 };
 
-const EVENING = /今晚|今天晚上|晚上|夜里|傍晚/;
+const EVENING = /今晚|今天晚上|明晚|晚上|夜里|傍晚/;
 const AFTERNOON = /下午|中午/;
 
 function nextWeekday(now: Date, target: number): Date {

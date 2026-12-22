@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clamp, MAX_COURTS, MIN_COURTS } from '../domain/draft';
 import { distanceToCourt, formatDistance, nearestCourt } from '../domain/geo';
 import type { PlanChange } from '../domain/diff';
@@ -28,6 +28,12 @@ interface PlannerProps {
   onPublish: () => void;
   /** 传入后运动锁定为子页面选中的项目，隐藏切换入口。 */
   lockedSport?: SportId;
+  /** 免登录演示填入示例需求时，同步到输入框。 */
+  demoText?: string;
+  /** 每次变化时展开全部分组，方便演示时直接看到完整组局方案。 */
+  expandSignal?: number;
+  /** 是否处于免登录演示草稿。 */
+  demo?: boolean;
 }
 
 const EXAMPLES: Record<SportId, string[]> = {
@@ -59,8 +65,19 @@ export function Planner(props: PlannerProps) {
     coords,
     locating,
     lockedSport,
+    demoText,
+    expandSignal,
+    demo,
   } = props;
+  const rootRef = useRef<HTMLDivElement>(null);
   const [text, setText] = useState('');
+  useEffect(() => {
+    if (!expandSignal) return;
+    if (demoText) setText(demoText);
+    rootRef.current?.querySelectorAll('details').forEach((node) => {
+      node.open = true;
+    });
+  }, [demoText, expandSignal]);
   const sport = lockedSport ?? draft.sport ?? 'volleyball';
   const minimum = minPlayers(sport, draft.racketFormat);
   const examples = EXAMPLES[sport];
@@ -119,7 +136,7 @@ export function Planner(props: PlannerProps) {
   }
 
   return (
-    <div className="planner">
+    <div className="planner" ref={rootRef}>
       <details className="planner-group planner-group--intent">
         <summary className="planner-group__head">
           <span className="planner-group__bar">
@@ -164,9 +181,11 @@ export function Planner(props: PlannerProps) {
                 <div>
                   <b>我理解到的需求</b>
                   <small>
-                    {intent.source === 'llm'
-                      ? '大模型解析，规则校验后可直接修改'
-                      : '本地解析（未配置模型时的兜底），结果可直接修改'}
+                    {demo
+                      ? '免登录演示：本地解析 + 规则校验，结果可直接修改'
+                      : intent.source === 'llm'
+                        ? '大模型解析，规则校验后可直接修改'
+                        : '本地解析（未配置模型时的兜底），结果可直接修改'}
                   </small>
                 </div>
               </div>

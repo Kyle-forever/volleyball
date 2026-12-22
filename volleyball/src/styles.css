@@ -6066,3 +6066,27 @@ textarea:focus-visible {
   line-height: 1.6;
 }
 
+.planner-demo-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 4px;
+  padding: 10px 14px;
+  border: 1px solid #d8c7a8;
+  border-left: 4px solid #c67b3d;
+  border-radius: var(--radius);
+  background: #fbf3e6;
+  color: #5e4b35;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.planner-demo-note strong {
+  color: #8a4f24;
+  white-space: nowrap;
+}
+
+.planner-demo-note span {
+  flex: 1 1 220px;
+}

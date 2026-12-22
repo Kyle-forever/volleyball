@@ -7,6 +7,7 @@ import { GameList } from './components/GameList';
 import { Header } from './components/Header';
 import { applyTeams } from './domain/court';
 import { Planner } from './components/Planner';
+import { PlannerEntry } from './components/PlannerEntry';
 import { ProfileCenter } from './components/ProfileCenter';
 import { RefreshButton } from './components/RefreshButton';
 import { SessionRunner } from './components/SessionRunner';
@@ -44,6 +45,7 @@ import { clearSession, loadSession, saveSession } from './data/sessionStore';
 import { loadDismissedRecommendationIds, saveDismissedRecommendationIds } from './data/recommendationStore';
 import { fetchForecast, type CurrentWeather } from './data/weather';
 import { createDefaultDraft, sportDefaults, validateDraft } from './domain/draft';
+import { createPlannerDemo } from './domain/demoPlanner';
 import { diffPlans } from './domain/diff';
 import type { Coords } from './domain/geo';
 import { mergeIntent, type IntentResult } from './domain/intent';
@@ -92,6 +94,10 @@ export default function App() {
   const [draft, setDraft] = useState<Draft>(() => createDefaultDraft());
   const [intent, setIntent] = useState<IntentResult | null>(null);
   const [parsing, setParsing] = useState(false);
+  const [demoActive, setDemoActive] = useState(false);
+  const [demoText, setDemoText] = useState('');
+  const [plannerExpandSignal, setPlannerExpandSignal] = useState(0);
+  const [plannerFocusSignal, setPlannerFocusSignal] = useState(0);
 
   const [games, setGames] = useState<Game[]>([]);
   const [gamesLoaded, setGamesLoaded] = useState(false);
@@ -373,6 +379,7 @@ export default function App() {
 
   const handleDraftChange = useCallback(
     (patch: Partial<Draft>) => {
+      setDemoActive(false);
       const sport = patch.sport;
       if (sport && sport !== (draft.sport ?? 'volleyball')) {
         setActiveGameId(null);
@@ -395,6 +402,9 @@ export default function App() {
     setActiveGameId(null);
     setBaseline(null);
     setIntent(null);
+    setDemoActive(false);
+    setDemoText('');
+    setPlannerExpandSignal(0);
     setSession(null);
     setParsing(false);
     setGameRoute({ id: null, chat: false });
@@ -457,6 +467,25 @@ export default function App() {
     );
   }, [closingSport, resetSportNavigation, selectedSport]);
 
+  const handlePlannerDemo = useCallback(() => {
+    if (!selectedSport) return;
+    const demo = createPlannerDemo(selectedSport);
+    setDemoActive(true);
+    setDemoText(demo.text);
+    setDraft(demo.draft);
+    setIntent(demo.intent);
+    setActiveGameId(null);
+    setBaseline(null);
+    setSession(null);
+    setParsing(false);
+    setPlannerExpandSignal((value) => value + 1);
+    setPlannerFocusSignal((value) => value + 1);
+  }, [selectedSport]);
+
+  const handleOpenPlanner = useCallback(() => {
+    setPlannerFocusSignal((value) => value + 1);
+  }, []);
+
   useEffect(
     () => () => {
       if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
@@ -490,6 +519,17 @@ export default function App() {
     if (selectedSport && detailId) overlaySheetRef.current?.scrollTo({ top: 0 });
   }, [detailId, selectedSport]);
 
+  useEffect(() => {
+    if (!plannerFocusSignal) return;
+    const target = document.getElementById('planner');
+    if (!target) return;
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  }, [plannerFocusSignal]);
+
   const handleLocate = useCallback(async (): Promise<Coords | null> => {
     setLocating(true);
     try {
@@ -508,6 +548,7 @@ export default function App() {
   const handleParse = useCallback(
     async (text: string) => {
       setParsing(true);
+      setDemoActive(false);
       try {
         const locked = selectedSport;
         const result = await parseIntent(text, new Date(), locked ?? draft.sport);
@@ -1071,6 +1112,7 @@ export default function App() {
               />
               {detailView}
               <div hidden={Boolean(detailId)}>
+                <PlannerEntry sport={selectedSport} onDemo={handlePlannerDemo} onOpen={handleOpenPlanner} />
                 {selectedSport === 'volleyball' && !detailId && (
                   <SportGuide
                     games={games}
@@ -1116,7 +1158,14 @@ export default function App() {
                     </div>
                     <small>建议可修改，由组织者确认后才发布</small>
                   </div>
+                  {demoActive && (
+                    <div className="planner-demo-note" role="status">
+                      <strong>免登录演示</strong>
+                      <span>已用示例需求生成完整草稿，可逐项修改；发布球局仍需登录。</span>
+                    </div>
+                  )}
                   <Planner
+                    key={selectedSport}
                     court={{ key: rosterKey, onEdit: (rows) => setAdjustment(rows ? { key: rosterKey, rows } : null) }}
                     draft={draft}
                     onChange={handleDraftChange}
@@ -1137,6 +1186,9 @@ export default function App() {
                       notify('已按新方案更新');
                     }}
                     onPublish={() => void handlePublish()}
+                    demoText={demoText}
+                    expandSignal={plannerExpandSignal}
+                    demo={demoActive}
                   />
                 </section>
 

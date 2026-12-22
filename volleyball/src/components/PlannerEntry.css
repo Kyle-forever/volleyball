@@ -1,0 +1,112 @@
+.planner-entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px 28px;
+  margin: 20px 0 14px;
+  padding: 22px 26px;
+  border: 1px solid #c9d1b5;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--entry-accent, #9aab59) 18%, transparent), transparent 46%),
+    #fffdf7;
+  box-shadow:
+    inset 5px 0 var(--entry-accent, #9aab59),
+    var(--shadow);
+  overflow: hidden;
+}
+
+.planner-entry__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #486037;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.planner-entry__eyebrow > span {
+  color: #b55d38;
+  font-size: 20px;
+}
+
+.planner-entry h2 {
+  margin: 8px 0 6px;
+  font-size: clamp(22px, 2.4vw, 30px);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.planner-entry p {
+  max-width: 64ch;
+  margin: 0;
+  color: #515d50;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.planner-entry__points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  color: #3f5646;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.planner-entry__points li::before {
+  content: '·';
+  margin-right: 6px;
+  color: var(--entry-accent, #9aab59);
+  font-weight: 900;
+}
+
+.planner-entry__actions {
+  display: grid;
+  min-width: 196px;
+  gap: 8px;
+  justify-items: stretch;
+}
+
+.planner-entry__actions .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 9px 14px;
+  white-space: nowrap;
+}
+
+.planner-entry__actions small {
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .planner-entry {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin: 14px 0 12px;
+    padding: 16px 18px;
+  }
+
+  .planner-entry h2 {
+    font-size: 22px;
+  }
+
+  .planner-entry__actions {
+    min-width: 0;
+  }
+
+  .planner-entry__actions .btn {
+    width: 100%;
+  }
+}
