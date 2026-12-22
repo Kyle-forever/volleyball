@@ -5687,30 +5687,42 @@ textarea:focus-visible {
 /* ===== 全局页面刷新 ===== */
 .refresh-fab {
   position: fixed;
-  right: max(18px, env(safe-area-inset-right));
-  bottom: max(18px, env(safe-area-inset-bottom));
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
   z-index: 96;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 9px 14px;
-  border: 1px solid var(--dark);
+  gap: 8px;
+  padding: 10px 16px 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
-  background: var(--dark);
-  color: var(--lime-ink);
+  background: linear-gradient(180deg, #405246 0%, var(--dark) 100%);
+  color: #f4f1e8;
   font: inherit;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.02em;
-  box-shadow: 0 8px 24px #202b2633;
+  box-shadow:
+    0 10px 28px rgba(40, 53, 45, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
   cursor: pointer;
   transition:
-    transform 0.15s ease,
-    opacity 0.15s ease;
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    background 0.16s ease,
+    opacity 0.16s ease;
 }
 
 .refresh-fab:hover:not(:disabled) {
-  transform: translateY(-1px);
+  transform: translateY(-2px);
+  background: linear-gradient(180deg, #485c4e 0%, #3a4d42 100%);
+  box-shadow:
+    0 14px 32px rgba(40, 53, 45, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.refresh-fab:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
 }
 
 .refresh-fab:focus-visible {
@@ -5720,17 +5732,32 @@ textarea:focus-visible {
 
 .refresh-fab:disabled {
   cursor: wait;
-  opacity: 0.72;
+  opacity: 0.82;
 }
 
 .refresh-fab__icon {
-  display: inline-block;
-  font-size: 16px;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.refresh-fab__icon svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  transition: transform 0.25s ease;
+}
+
+.refresh-fab:hover:not(:disabled) .refresh-fab__icon svg {
+  transform: rotate(45deg);
 }
 
 .refresh-fab__icon.is-spinning {
-  animation: refresh-spin 0.8s linear infinite;
+  animation: refresh-spin 0.9s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
 @keyframes refresh-spin {
@@ -5743,12 +5770,22 @@ textarea:focus-visible {
   .refresh-fab {
     right: 12px;
     bottom: max(12px, env(safe-area-inset-bottom));
-    padding: 8px 12px;
+    gap: 6px;
+    padding: 9px 14px 9px 10px;
+  }
+
+  .refresh-fab__icon {
+    width: 20px;
+    height: 20px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .refresh-fab__icon.is-spinning {
     animation-duration: 1.8s;
+  }
+
+  .refresh-fab:hover:not(:disabled) .refresh-fab__icon svg {
+    transform: none;
   }
 }

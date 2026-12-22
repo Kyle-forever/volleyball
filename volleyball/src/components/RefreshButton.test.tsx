@@ -7,6 +7,9 @@ describe('页面刷新', () => {
   it('按钮展示刷新文案和正在刷新状态', () => {
     const idle = renderToString(<RefreshButton onRefresh={() => undefined} refreshing={false} />);
     expect(idle).toContain('refresh-fab');
+    expect(idle).toContain('refresh-fab__icon');
+    expect(idle).toContain('<svg');
+    expect(idle).not.toContain('↻');
     expect(idle).toContain('刷新');
     expect(idle).toContain('aria-label="刷新当前页面最新数据"');
 

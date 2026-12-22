@@ -15,7 +15,19 @@ export function RefreshButton({ onRefresh, refreshing }: RefreshButtonProps) {
       title="刷新球局、天气和当前页面数据"
     >
       <span className={`refresh-fab__icon${refreshing ? ' is-spinning' : ''}`} aria-hidden="true">
-        ↻
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M21 12a9 9 0 0 0-15.36-6.36L3 8" />
+          <path d="M3 3v5h5" />
+          <path d="M3 12a9 9 0 0 0 15.36 6.36L21 16" />
+          <path d="M21 21v-5h-5" />
+        </svg>
       </span>
       <span>{refreshing ? '刷新中…' : '刷新'}</span>
     </button>
