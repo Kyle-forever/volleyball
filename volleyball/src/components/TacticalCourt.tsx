@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
-import { courtSlotLabel, POSITION_LABELS, type Draft, type Plan, type PlayerInput } from '../domain/types';
+import { courtSlotLabel, POSITION_LABELS, POSITIONS, type Draft, type Plan, type PlayerInput } from '../domain/types';
 import { buildPlan, rotationTimeLabel } from '../domain/plan';
-import { applyTeams, balance, courtOrder, gaps, shuffle, spots, suggestedRoles, swap } from '../domain/court';
+import { applyTeams, balance, changePlayerPosition, courtOrder, gaps, shuffle, spots, suggestedRoles, swap } from '../domain/court';
 import './TacticalCourt.css';
 
 export interface CourtControls {
@@ -289,6 +289,25 @@ export function TacticalCourt({
           <>
             <span>已选 {picked.name} · 再点一人换位</span>
             <label>
+              位置{' '}
+              <select
+                value={picked.positions[0] ?? 'flexible'}
+                onChange={(e) => {
+                  const position = e.target.value as PlayerInput['positions'][number];
+                  update(
+                    changePlayerPosition(teams, picked.id, position),
+                    picked.name + ' 的位置已设为 ' + POSITION_LABELS[position],
+                  );
+                }}
+              >
+                {POSITIONS.map((position) => (
+                  <option key={position.id} value={position.id}>
+                    {position.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               水平{' '}
               <select
                 value={picked.skill}
@@ -317,7 +336,7 @@ export function TacticalCourt({
             </button>
           </>
         ) : (
-          message || '点选或拖动换位，空缺可与同队球员互换。点选球员可调整水平。'
+          message || '点选或拖动换位，空缺可与同队球员互换。点选球员可调整位置和水平。'
         )}
       </div>
       <div className="tc-meta">

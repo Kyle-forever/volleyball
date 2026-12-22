@@ -40,6 +40,12 @@ export function swap(teams: TeamAssignment[], a: string, b: string) {
   return rows;
 }
 
+export function changePlayerPosition(teams: TeamAssignment[], playerId: string, position: PositionId): Roster[] {
+  return teams.map((team) =>
+    team.players.map((player) => (player.id === playerId ? { ...player, positions: [position] } : player)),
+  );
+}
+
 export function shuffle(teams: TeamAssignment[]) {
   const pool = teams.flatMap((t) => t.players);
   for (let i = pool.length - 1; i > 0; i--) {

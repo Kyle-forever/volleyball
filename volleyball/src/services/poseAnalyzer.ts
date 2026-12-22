@@ -116,7 +116,7 @@ export async function reviewCloud(file: File, signal: AbortSignal, progress: (n:
       throw Error('云端报告格式异常，请检查函数版本');
     return { ...data, score: data.valid ? data.score : null, frames };
   } catch (e) {
-    if (controller.signal.aborted) throw Error('云端分析超时，请重试');
+    if (controller.signal.aborted) throw new Error('云端分析超时，请重试', { cause: e });
     throw e;
   } finally {
     clearTimeout(timer);

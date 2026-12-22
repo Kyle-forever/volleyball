@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { createDefaultDraft } from './draft';
 import { buildPlan } from './plan';
-import { applyTeams, balance, courtOrder, gaps, shuffle, spots, suggestedRoles, swap } from './court';
+import { applyTeams, balance, changePlayerPosition, courtOrder, gaps, shuffle, spots, suggestedRoles, swap } from './court';
 import type { PlayerInput, PositionId } from './types';
 const draft = { ...createDefaultDraft(), targetPlayers: 8, maxCourts: 1 };
 const players: PlayerInput[] = Array.from({ length: 8 }, (_, i) => ({
@@ -43,6 +43,15 @@ it('兼任二传与防守不能重复占位', () => {
   expect(gaps([multi])).toHaveLength(1);
   expect(gaps([multi, players[1]])).toEqual([]);
   expect(suggestedRoles([multi, players[1]])).toEqual(['setter', 'receiver']);
+});
+it('手动修改球员位置会更新主位置、角色统计与缺口', () => {
+  const base = applyTeams(plan, [players.slice(0, 4), players.slice(4)]);
+  const changed = applyTeams(base, changePlayerPosition(base.teams, '0', 'libero'));
+  const player = changed.teams.flatMap((team) => team.players).find((item) => item.id === '0');
+  expect(player?.positions).toEqual(['libero']);
+  expect(changed.teams[0].roleCounts.libero).toBe(1);
+  expect(changed.teams[0].roleCounts.setter).toBe(1);
+  expect(gaps([player!])).toEqual(['二传']);
 });
 it('不同人数轮转不重叠且一圈后归位', () => {
   for (let i = 2; i <= 8; i++) {
