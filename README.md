@@ -1,5 +1,6 @@
 # 野球局 · 校园组局助手
 
+[![CI](https://github.com/Kyle-forever/volleyball/actions/workflows/ci.yml/badge.svg)](https://github.com/Kyle-forever/volleyball/actions/workflows/ci.yml)
 [![Deploy Pages](https://github.com/Kyle-forever/volleyball/actions/workflows/deploy.yml/badge.svg)](https://github.com/Kyle-forever/volleyball/actions/workflows/deploy.yml)
 
 线上体验：<https://kyle-forever.github.io/volleyball/>
