@@ -41,6 +41,7 @@ import {
   type UserSearchResult,
 } from '../data/community';
 import type { SessionUser } from '../data/games';
+import { subscribeRefresh } from '../data/refreshBus';
 import { InviteMessageCard } from './InviteMessageCard';
 import { PublicProfileModal } from './PublicProfileModal';
 
@@ -187,6 +188,7 @@ export function CommunityModal({
   const [messageDraft, setMessageDraft] = useState('');
   const [messageSending, setMessageSending] = useState(false);
   const [messageSendError, setMessageSendError] = useState<string | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   const refreshForum = useCallback(async () => {
     setPostsLoading(true);
@@ -251,7 +253,15 @@ export function CommunityModal({
     }
     void refreshForum();
     void refreshNotifications();
-  }, [isFriendsView, refreshForum, refreshFriends, refreshConversations, refreshNotifications]);
+  }, [isFriendsView, refreshForum, refreshFriends, refreshConversations, refreshNotifications, refreshVersion]);
+
+  useEffect(
+    () =>
+      subscribeRefresh(() => {
+        setRefreshVersion((value) => value + 1);
+      }),
+    [],
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -288,12 +298,12 @@ export function CommunityModal({
     return () => {
       alive = false;
     };
-  }, [tab, activePeer, user, refreshConversations]);
+  }, [tab, activePeer, user, refreshConversations, refreshVersion]);
 
   useEffect(() => {
     if (tab !== 'messages' || activePeer) return;
     void refreshConversations();
-  }, [tab, activePeer, refreshConversations]);
+  }, [tab, activePeer, refreshConversations, refreshVersion]);
 
   async function handleCreatePost(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -708,7 +718,10 @@ export function CommunityModal({
                   return (
                     <article key={post.id} className="community-post">
                       <div className="community-post-head">
-                        <Avatar user={post.author} onClick={() => setProfilePeer({ user: post.author, canChat: false })} />
+                        <Avatar
+                          user={post.author}
+                          onClick={() => setProfilePeer({ user: post.author, canChat: false })}
+                        />
                         <div className="community-author">
                           <strong>{post.author.nickname}</strong>
                           <span>

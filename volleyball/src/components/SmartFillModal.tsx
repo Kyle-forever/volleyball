@@ -19,6 +19,7 @@ import {
   type GameInvite,
 } from '../data/smartFill';
 import type { Game, SessionUser } from '../data/games';
+import { subscribeRefresh } from '../data/refreshBus';
 
 interface SmartFillModalProps {
   user: SessionUser;
@@ -78,6 +79,8 @@ export function SmartFillModal({ user, game, games, onClose, onChanged }: SmartF
   const [inviteActionId, setInviteActionId] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState('');
   const [version, setVersion] = useState(0);
+
+  useEffect(() => subscribeRefresh(() => setVersion((value) => value + 1)), []);
 
   const fillGame = toFillGame(game);
   const diagnosis = diagnoseGame(fillGame);

@@ -31,6 +31,7 @@ import {
   type UserProfile,
 } from '../data/games';
 import { prepareProfileImage, removeProfileImage, uploadProfileImage } from '../data/profileImages';
+import { subscribeRefresh } from '../data/refreshBus';
 import { sportArtUrl } from './SportLanding';
 
 interface ProfileCenterProps {
@@ -84,6 +85,7 @@ export function ProfileCenter({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const now = useMemo(() => new Date(), []);
   const groups = useMemo(() => partitionMyGames(games, user.id), [games, user.id]);
   const visibleGames = filter === 'hosted' ? groups.hosted : filter === 'joined' ? groups.joined : groups.all;
@@ -115,7 +117,15 @@ export function ProfileCenter({
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, refreshVersion]);
+
+  useEffect(
+    () =>
+      subscribeRefresh(() => {
+        setRefreshVersion((value) => value + 1);
+      }),
+    [],
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -579,18 +589,14 @@ export function ProfileCenter({
                   <dt>常用运动项目</dt>
                   <dd>
                     {insights.commonSports.length > 0
-                      ? insights.commonSports
-                          .map((item) => `${item.label}（${item.count} 场）`)
-                          .join('、')
+                      ? insights.commonSports.map((item) => `${item.label}（${item.count} 场）`).join('、')
                       : '暂无参与记录'}
                   </dd>
                 </div>
                 <div className="profile-insight-item">
                   <dt>擅长位置</dt>
                   <dd>
-                    {insights.positions.length > 0
-                      ? insights.positions.map((item) => item.label).join('、')
-                      : '未设置'}
+                    {insights.positions.length > 0 ? insights.positions.map((item) => item.label).join('、') : '未设置'}
                   </dd>
                 </div>
                 <div className="profile-insight-item">
@@ -600,11 +606,9 @@ export function ProfileCenter({
                 <div className="profile-insight-item">
                   <dt>历史参与频率</dt>
                   <dd>
-                    {insights.participation.frequencyLabel} · 累计 {insights.participation.past} 场历史参与，
-                    近 30 天 {insights.participation.last30Days} 场
-                    {insights.participation.upcoming > 0
-                      ? `，另有 ${insights.participation.upcoming} 场已报名`
-                      : ''}
+                    {insights.participation.frequencyLabel} · 累计 {insights.participation.past} 场历史参与， 近 30 天{' '}
+                    {insights.participation.last30Days} 场
+                    {insights.participation.upcoming > 0 ? `，另有 ${insights.participation.upcoming} 场已报名` : ''}
                   </dd>
                 </div>
                 <div className="profile-insight-item">

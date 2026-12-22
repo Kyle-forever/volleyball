@@ -8,6 +8,7 @@ import {
   type GameMessage,
 } from '../data/chat';
 import type { Game } from '../data/games';
+import { subscribeRefresh } from '../data/refreshBus';
 
 interface GameChatProps {
   game: Game | null;
@@ -101,6 +102,8 @@ function ChatRoom({ game, userId }: { game: Game; userId: string }) {
       requestVersion.current += 1;
     };
   }, [gameId, refresh]);
+
+  useEffect(() => subscribeRefresh(() => refresh()), [refresh]);
 
   useEffect(() => {
     if (feed.current && followLatest.current) feed.current.scrollTop = feed.current.scrollHeight;

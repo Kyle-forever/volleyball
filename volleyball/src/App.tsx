@@ -8,6 +8,7 @@ import { Header } from './components/Header';
 import { applyTeams } from './domain/court';
 import { Planner } from './components/Planner';
 import { ProfileCenter } from './components/ProfileCenter';
+import { RefreshButton } from './components/RefreshButton';
 import { SessionRunner } from './components/SessionRunner';
 import { hasSeenSplash, Splash } from './components/Splash';
 import { SportLanding } from './components/SportLanding';
@@ -36,6 +37,7 @@ import { manageGame, type GameManagementAction } from './data/gameManagement';
 import { getCommunityBadges, type CommunityBadges } from './data/community';
 import { getCurrentCoords } from './data/geolocation';
 import { parseIntent } from './data/intent';
+import { runRefreshHandlers } from './data/refreshBus';
 import { clearSession, loadSession, saveSession } from './data/sessionStore';
 import { loadDismissedRecommendationIds, saveDismissedRecommendationIds } from './data/recommendationStore';
 import { fetchForecast, type CurrentWeather } from './data/weather';
@@ -113,6 +115,7 @@ export default function App() {
   const [smartFillId, setSmartFillId] = useState<string | null>(null);
   const [badges, setBadges] = useState<CommunityBadges>({ comments: 0, friendRequests: 0, gameInvites: 0 });
   const [toast, setToast] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
   const [coords, setCoords] = useState<Coords | null>(null);
   const [locating, setLocating] = useState(false);
 
@@ -134,6 +137,42 @@ export default function App() {
       setBadges({ comments: 0, friendRequests: 0, gameInvites: 0 });
     }
   }, [user]);
+
+  const refreshAccount = useCallback(async () => {
+    try {
+      const sessionUser = await getSessionUser();
+      if (!sessionUser) {
+        setUser(null);
+        setProfileDetails(null);
+        setHistoryGames([]);
+        setDismissedRecommendationIds([]);
+        return;
+      }
+      setUser((current) => (current && current.id === sessionUser.id ? { ...current, ...sessionUser } : sessionUser));
+      const [profile, history] = await Promise.all([
+        getProfile(sessionUser).catch(() => null),
+        listUserGameHistory(sessionUser).catch(() => []),
+      ]);
+      if (profile) {
+        setProfileDetails(profile);
+        setUser((current) =>
+          current && current.id === sessionUser.id
+            ? {
+                ...current,
+                name: profile.nickname || current.name,
+                avatarUrl: profile.avatarUrl,
+                coverUrl: profile.coverUrl,
+                preferredPositions: profile.preferredPositions,
+              }
+            : current,
+        );
+      }
+      setHistoryGames(history);
+      setDismissedRecommendationIds(loadDismissedRecommendationIds(sessionUser.id));
+    } catch {
+      /* 账号资料刷新失败不阻断球局和天气刷新 */
+    }
+  }, []);
 
   const handleBadgesChange = useCallback(() => {
     void refreshCommunityBadges();
@@ -260,6 +299,20 @@ export default function App() {
   useEffect(() => {
     void loadWeather();
   }, [loadWeather]);
+
+  const handleRefresh = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await Promise.all([loadGames(), loadWeather(), refreshAccount(), refreshCommunityBadges()]);
+      await runRefreshHandlers();
+      notify('已刷新，最新球局已同步');
+    } catch {
+      notify('刷新失败，请稍后重试');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshing, loadGames, loadWeather, refreshAccount, refreshCommunityBadges, notify]);
 
   useEffect(() => {
     setSession(activeGameId ? loadSession(activeGameId) : null);
@@ -1103,6 +1156,7 @@ export default function App() {
           />
         </Suspense>
       )}
+      {!showSplash && <RefreshButton onRefresh={handleRefresh} refreshing={refreshing} />}
       <Toast message={toast} />
     </main>
   );

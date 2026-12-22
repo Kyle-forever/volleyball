@@ -16,25 +16,26 @@
 
 ## 核心能力
 
-| 能力           | 说明                                                                        | 代码位置                                                                      |
-| -------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| 自然语言组局   | 一句话解析成结构化草稿；LLM 不可用时自动回退本地解析                        | `src/domain/intent.ts`、`src/data/intent.ts`                                  |
-| 风况时段决策   | 按球局开始时间取预报窗口，给出“适合开局 / 谨慎确认 / 建议改期”和触发原因    | `src/domain/weather.ts`                                                       |
-| 可解释分队     | 先按实力蛇形均衡，再做位置修复与局部搜索；输出每队角色分布与平均经验        | `src/domain/plan.ts`                                                          |
-| 轮换安排       | 圆桌轮转算法生成每局对局与轮休，保证上场次数均衡                            | `src/domain/plan.ts`                                                          |
-| 方案 diff      | 人数/报名变化后展示“变了什么”，由组织者决定是否接受                         | `src/domain/diff.ts`                                                          |
-| 开场执行       | 签到确认到场 → 逐局开始/结束/跳过 → 按实际到场重算方案                      | `src/domain/session.ts`、`src/components/SessionRunner.tsx`                   |
-| 本场复盘       | 到场率、完成局数、每人上场/轮休/等待、场地利用率与下次建议                  | `src/domain/session.ts`、`src/components/ReviewCard.tsx`                      |
-| 本地动作复盘   | 浏览器本地提取姿态关键点，给出垫球姿势建议；视频不上传，提肩仅作建议项       | `src/domain/bumpReview.ts`、`src/services/poseAnalyzer.ts`                    |
-| 发布与报名     | Supabase 认证 + RLS + 容量安全 RPC；断网时切换本地演示存储                  | `src/data/games.ts`、`supabase/schema.sql`                                    |
-| 场地选择与筛选 | 发布时选择到场球场，找球局时按球场筛选，可叠加“还有空位”                    | `src/components/PlanView.tsx`、`src/components/GameList.tsx`                  |
-| GPS 距离       | 浏览器定位计算到各球场距离，按距离推荐/排序；失败自动回退手动选择           | `src/data/geolocation.ts`、`src/domain/geo.ts`、`src/components/GameList.tsx` |
-| 自定义场地数量 | 草稿与发布支持设置最多同时开 1—6 块场地，超出命名球场的部分按虚拟槽位排轮换 | `src/domain/draft.ts`、`src/domain/plan.ts`、`src/components/Planner.tsx`     |
-| 个人中心       | 从“我的”或右上角头像进入，查看我发起/我报名的球局统计与列表，编辑昵称、水平和位置偏好，上传头像与背景图 | `src/components/ProfileCenter.tsx`、`src/domain/profile.ts`、`src/data/games.ts` |
+| 能力           | 说明                                                                                                                                                                                                             | 代码位置                                                                                                                         |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 自然语言组局   | 一句话解析成结构化草稿；LLM 不可用时自动回退本地解析                                                                                                                                                             | `src/domain/intent.ts`、`src/data/intent.ts`                                                                                     |
+| 风况时段决策   | 按球局开始时间取预报窗口，给出“适合开局 / 谨慎确认 / 建议改期”和触发原因                                                                                                                                         | `src/domain/weather.ts`                                                                                                          |
+| 可解释分队     | 先按实力蛇形均衡，再做位置修复与局部搜索；输出每队角色分布与平均经验                                                                                                                                             | `src/domain/plan.ts`                                                                                                             |
+| 轮换安排       | 圆桌轮转算法生成每局对局与轮休，保证上场次数均衡                                                                                                                                                                 | `src/domain/plan.ts`                                                                                                             |
+| 方案 diff      | 人数/报名变化后展示“变了什么”，由组织者决定是否接受                                                                                                                                                              | `src/domain/diff.ts`                                                                                                             |
+| 开场执行       | 签到确认到场 → 逐局开始/结束/跳过 → 按实际到场重算方案                                                                                                                                                           | `src/domain/session.ts`、`src/components/SessionRunner.tsx`                                                                      |
+| 本场复盘       | 到场率、完成局数、每人上场/轮休/等待、场地利用率与下次建议                                                                                                                                                       | `src/domain/session.ts`、`src/components/ReviewCard.tsx`                                                                         |
+| 本地动作复盘   | 浏览器本地提取姿态关键点，给出垫球姿势建议；视频不上传，提肩仅作建议项                                                                                                                                           | `src/domain/bumpReview.ts`、`src/services/poseAnalyzer.ts`                                                                       |
+| 发布与报名     | Supabase 认证 + RLS + 容量安全 RPC；断网时切换本地演示存储                                                                                                                                                       | `src/data/games.ts`、`supabase/schema.sql`                                                                                       |
+| 场地选择与筛选 | 发布时选择到场球场，找球局时按球场筛选，可叠加“还有空位”                                                                                                                                                         | `src/components/PlanView.tsx`、`src/components/GameList.tsx`                                                                     |
+| GPS 距离       | 浏览器定位计算到各球场距离，按距离推荐/排序；失败自动回退手动选择                                                                                                                                                | `src/data/geolocation.ts`、`src/domain/geo.ts`、`src/components/GameList.tsx`                                                    |
+| 自定义场地数量 | 草稿与发布支持设置最多同时开 1—6 块场地，超出命名球场的部分按虚拟槽位排轮换                                                                                                                                      | `src/domain/draft.ts`、`src/domain/plan.ts`、`src/components/Planner.tsx`                                                        |
+| 个人中心       | 从“我的”或右上角头像进入，查看我发起/我报名的球局统计与列表，编辑昵称、水平和位置偏好，上传头像与背景图                                                                                                          | `src/components/ProfileCenter.tsx`、`src/domain/profile.ts`、`src/data/games.ts`                                                 |
 | 球友社区与球友 | 顶部“社区”进入论坛发帖/评论/点赞，支持查看我的帖子和搜索帖子，点击帖子/评论作者头像可查看主页并加好友；顶部“球友”进入球友搜索、好友申请与私信，头像可查看对方公开主页；顶部“球友/社区”显示好友申请与评论消息提醒 | `src/components/CommunityModal.tsx`、`src/components/PublicProfileModal.tsx`、`src/domain/community.ts`、`src/data/community.ts` |
-| AI 智能补人    | 排球球局房主按位置缺口、可约时段、好友关系、水平和历史活跃获得可解释推荐；发送球局邀请卡片，接受后自动报名并可继续私信 | `src/domain/smartFill.ts`、`src/data/smartFill.ts`、`src/components/SmartFillModal.tsx` |
-| 用户画像与推荐 | 汇总常用运动、擅长位置、空闲时间、参与频率、常一起打球的球友和个人水平；首页推荐契合的球局，可查看或标记暂不感兴趣 | `src/domain/userInsights.ts`、`src/components/RecommendationCard.tsx`、`src/components/ProfileCenter.tsx` |
-| 正式阵容同步   | 队长在模拟站位页发布正式阵容，所有已报名队员实时同步并高亮自己的位置；报名名单变化后自动标记失效并提示重新发布 | `src/domain/lineup.ts`、`src/data/lineups.ts`、`src/components/RegisteredCourt.tsx` |
+| AI 智能补人    | 排球球局房主按位置缺口、可约时段、好友关系、水平和历史活跃获得可解释推荐；发送球局邀请卡片，接受后自动报名并可继续私信                                                                                           | `src/domain/smartFill.ts`、`src/data/smartFill.ts`、`src/components/SmartFillModal.tsx`                                          |
+| 用户画像与推荐 | 汇总常用运动、擅长位置、空闲时间、参与频率、常一起打球的球友和个人水平；首页推荐契合的球局，可查看或标记暂不感兴趣                                                                                               | `src/domain/userInsights.ts`、`src/components/RecommendationCard.tsx`、`src/components/ProfileCenter.tsx`                        |
+| 正式阵容同步   | 队长在模拟站位页发布正式阵容，所有已报名队员实时同步并高亮自己的位置；报名名单变化后自动标记失效并提示重新发布                                                                                                   | `src/domain/lineup.ts`、`src/data/lineups.ts`、`src/components/RegisteredCourt.tsx`                                              |
+| 全站刷新       | 任意页面与弹窗右下角常驻刷新按钮：重新拉取最新球局、天气、账号资料与历史，并让当前挂载的聊天、社区、个人中心、补人、球友主页等数据同步刷新                                                                       | `src/data/refreshBus.ts`、`src/components/RefreshButton.tsx`                                                                     |
 
 ## 多运动版上线
 
@@ -187,7 +188,7 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 
 ## 测试与质量
 
-- 124 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选、球友主页、智能补人规则、可约时段校验、用户画像与球局推荐、球场站位规则与首屏渲染；
+- 135 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选、球友主页、智能补人规则、可约时段校验、用户画像与球局推荐、球场站位规则、全站刷新与首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 

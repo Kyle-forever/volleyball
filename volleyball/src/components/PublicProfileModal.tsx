@@ -8,6 +8,7 @@ import {
   type PublicProfile,
 } from '../data/community';
 import type { SessionUser } from '../data/games';
+import { subscribeRefresh } from '../data/refreshBus';
 import { friendshipState, type FriendshipState } from '../domain/community';
 import { POSITION_LABELS, SKILL_LABELS } from '../domain/types';
 
@@ -39,6 +40,15 @@ export function PublicProfileModal({
   const [friendshipId, setFriendshipId] = useState<string | null>(null);
   const [friendBusy, setFriendBusy] = useState(false);
   const [friendError, setFriendError] = useState('');
+  const [refreshVersion, setRefreshVersion] = useState(0);
+
+  useEffect(
+    () =>
+      subscribeRefresh(() => {
+        setRefreshVersion((value) => value + 1);
+      }),
+    [],
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -81,7 +91,7 @@ export function PublicProfileModal({
     return () => {
       cancelled = true;
     };
-  }, [viewer, target.id]);
+  }, [viewer, target.id, refreshVersion]);
 
   const user = profile?.user ?? target;
   const allowMessage = Boolean(onMessage) && (canMessage || friendState === 'friends');
