@@ -1,5 +1,5 @@
 import { applyTeams } from './court';
-import { POSITIONS, type PlayerInput, type Plan } from './types';
+import { POSITIONS, type PlayerInput, type Plan, type TeamAssignment } from './types';
 
 const POSITION_SET = new Set(POSITIONS.map(({ id }) => id));
 const PLAYER_SKILLS = new Set([1, 2, 3, 4, 5]);
@@ -132,4 +132,27 @@ export function lineupsDiffer(current: Plan, baseline: Plan): boolean {
       );
     });
   });
+}
+
+/** 房主可以调整所有人；普通成员只能操作自己。 */
+export function canAdjustPlayer(
+  playerId: string | undefined,
+  actorId: string | undefined,
+  canEditAll: boolean,
+): boolean {
+  if (canEditAll) return true;
+  return Boolean(playerId && actorId && playerId === actorId);
+}
+
+/** 普通成员只能与自己同队的球员换位，不能借换位改动其他队伍。 */
+export function canSwapPlayer(
+  teams: readonly TeamAssignment[],
+  actorId: string | undefined,
+  targetId: string | undefined,
+  canEditAll: boolean,
+): boolean {
+  if (canEditAll) return true;
+  if (!actorId || !targetId) return false;
+  const team = teams.find((item) => item.players.some((player) => player.id === actorId));
+  return Boolean(team?.players.some((player) => player.id === targetId));
 }

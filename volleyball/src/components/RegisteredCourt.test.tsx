@@ -34,7 +34,8 @@ function render(userId: string, count: number, sport: Game['sport'] = 'volleybal
   );
 }
 it('队长与队员可以演练，旁观者和其他项目不显示排球场', () => {
-  for (const user of ['captain', '0']) expect(render(user, 4)).toContain('双方轮转');
+  expect(render('captain', 4)).toContain('双方轮转');
+  expect(render('0', 4)).toContain('排球动态分队');
   expect(render('visitor', 4)).not.toContain('双方轮转');
   expect(render('0', 4, 'football')).not.toContain('双方轮转');
 });
@@ -52,4 +53,15 @@ it('当前球员在球场上高亮自己的位置，只有发起人看到发布�
   expect(render('0', 4)).not.toContain('确认同步给所有人');
   expect(render('0', 4)).not.toContain('发布正式阵容');
   expect(render('visitor', 4)).not.toContain('发布正式阵容');
+});
+it('普通成员只能编辑自己的站位，发起人可以编辑全部站位', () => {
+  const member = render('0', 4);
+  expect(member.match(/data-editable="true"/g)).toHaveLength(1);
+  expect(member).toMatch(/data-player="0"[^>]*data-editable="true"/);
+  expect(member).not.toContain('智能平衡');
+  expect(member).not.toContain('重新分队');
+  const host = render('captain', 4);
+  expect(host.match(/data-editable="true"/g)).toHaveLength(12);
+  expect(host).toContain('智能平衡');
+  expect(host).toContain('重新分队');
 });

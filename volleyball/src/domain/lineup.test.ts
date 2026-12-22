@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { applyTeams } from './court';
 import { createDefaultDraft } from './draft';
-import { buildLineupSnapshot, lineupsDiffer, parseLineupTeams, resolveLineup, rosterIdsOf } from './lineup';
+import {
+  buildLineupSnapshot,
+  canAdjustPlayer,
+  canSwapPlayer,
+  lineupsDiffer,
+  parseLineupTeams,
+  resolveLineup,
+  rosterIdsOf,
+} from './lineup';
 import { buildPlan } from './plan';
 import type { PlayerInput } from './types';
 
@@ -92,5 +100,29 @@ describe('正式阵容：发布、恢复与失效', () => {
       base.teams[1].players.slice(),
     ]);
     expect(lineupsDiffer(positioned, base)).toBe(true);
+  });
+});
+
+describe('正式阵容：队员自调权限', () => {
+  const plan = makePlan(4);
+
+  it('普通成员只能调整自己，房主可以调整所有人', () => {
+    const first = plan.teams[0].players[0];
+    const teammate = plan.teams[0].players[1];
+    const opponent = plan.teams[1].players[0];
+    expect(canAdjustPlayer(first.id, first.id, false)).toBe(true);
+    expect(canAdjustPlayer(teammate.id, first.id, false)).toBe(false);
+    expect(canAdjustPlayer(undefined, first.id, false)).toBe(false);
+    expect(canAdjustPlayer(opponent.id, first.id, true)).toBe(true);
+  });
+
+  it('普通成员只能与同队球员换位，不能改到其他队伍', () => {
+    const first = plan.teams[0].players[0];
+    const teammate = plan.teams[0].players[1];
+    const opponent = plan.teams[1].players[0];
+    expect(canSwapPlayer(plan.teams, first.id, teammate.id, false)).toBe(true);
+    expect(canSwapPlayer(plan.teams, first.id, opponent.id, false)).toBe(false);
+    expect(canSwapPlayer(plan.teams, first.id, opponent.id, true)).toBe(true);
+    expect(canSwapPlayer(plan.teams, undefined, teammate.id, false)).toBe(false);
   });
 });

@@ -169,8 +169,8 @@ export function RegisteredCourt({
         ? '报名名单有变化，请重新确认站位并点击“确认同步给所有人”。'
         : '调整好站位后点击“确认同步给所有人”，所有已报名队员会看到同一份阵容。'
     : status === 'official'
-      ? '你正在查看队长发布的正式阵容；带“我”标记的位置就是你的站位，个人调整仅在本页生效。'
-      : '个人可以在这里模拟调整；正式阵容由队长发布后会在所有队员页面同步。';
+      ? '你正在查看队长发布的正式阵容；带“我”标记的位置就是你的站位，你可以调整自己的站位或位置偏好，个人调整仅在本页生效。'
+      : '你可以调整自己的站位或位置偏好，个人调整仅在本页生效；正式阵容由队长发布后会在所有队员页面同步。';
 
   return (
     <div className="lineup-sync">
@@ -207,7 +207,7 @@ export function RegisteredCourt({
           {syncError}
         </p>
       )}
-      <TacticalCourt plan={plan} draft={draft} onEdit={handleEdit} currentUserId={currentUserId} />
+      <TacticalCourt plan={plan} draft={draft} onEdit={handleEdit} currentUserId={currentUserId} canEditAll={isHost} />
       {isHost && hasUnsyncedChanges && (
         <div className="lineup-confirm" role="status" aria-live="polite">
           <div className="lineup-confirm__copy">
