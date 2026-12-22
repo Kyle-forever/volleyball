@@ -33,6 +33,7 @@
 | 个人中心       | 从“我的”或右上角头像进入，查看我发起/我报名的球局统计与列表，编辑昵称、水平和位置偏好，上传头像与背景图 | `src/components/ProfileCenter.tsx`、`src/domain/profile.ts`、`src/data/games.ts` |
 | 球友社区与球友 | 顶部“社区”进入论坛发帖/评论/点赞，支持查看我的帖子和搜索帖子，点击帖子/评论作者头像可查看主页并加好友；顶部“球友”进入球友搜索、好友申请与私信，头像可查看对方公开主页；顶部“球友/社区”显示好友申请与评论消息提醒 | `src/components/CommunityModal.tsx`、`src/components/PublicProfileModal.tsx`、`src/domain/community.ts`、`src/data/community.ts` |
 | AI 智能补人    | 排球球局房主按位置缺口、可约时段、好友关系、水平和历史活跃获得可解释推荐；发送球局邀请卡片，接受后自动报名并可继续私信 | `src/domain/smartFill.ts`、`src/data/smartFill.ts`、`src/components/SmartFillModal.tsx` |
+| 用户画像与推荐 | 汇总常用运动、擅长位置、空闲时间、参与频率、常一起打球的球友和个人水平；首页推荐契合的球局，可查看或标记暂不感兴趣 | `src/domain/userInsights.ts`、`src/components/RecommendationCard.tsx`、`src/components/ProfileCenter.tsx` |
 
 ## 多运动版上线
 
@@ -77,6 +78,13 @@
 - 结果包含准备、平台、结束三帧关键姿态示意，以及屈膝准备、肘关节伸直、双腕并拢、前臂端平、蹬地送髋和身体前倾等提示；“提肩”只作为建议项，不计入姿态参考分。
 - 首次分析会加载随站点部署在本地的 WASM 和姿态模型（`public/models/pose/`，约 21 MB，来源与许可见该目录 README），加载完成后可离线分析。
 - 画面里看不到排球，因此结果只用于身体姿态参考，不能判断触球时机、精确触球点或落点；建议从侧面固定镜头拍摄并让全身入镜。
+
+### 用户画像与首页推荐说明
+
+- 个人中心新增「系统了解」页，汇总常用运动、擅长位置、空闲时间、历史参与频率、常一起运动的球友和个人水平；资料里明确填写的空闲时段优先，没有填写时才用历史参与时段作为推断参考，并标明“根据历史参与推断”。
+- 位置偏好以个人资料为主，同时参考历史报名位置；个人水平来自资料中的水平设置。
+- 首页推荐只选择 14 天内、未来、未满员且用户尚未报名的球局；排球会额外检查位置缺口。用户设置了明确空闲时段时，只推荐时段匹配的球局；没有设置时才使用历史时段做弱参考。没有位置、时间或球友等契合信号时不硬推。
+- 点击「查看球局」打开球局详情，点击「暂不感兴趣」会在浏览器本地记住该球局，不再重复推荐（最多记录 50 条）。此功能复用现有球局和个人资料数据，不需要执行新的 SQL 迁移。
 
 ## 快速开始
 
@@ -178,7 +186,7 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 
 ## 测试与质量
 
-- 117 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选、球友主页、智能补人规则、可约时段校验、球场站位规则与首屏渲染；
+- 124 个测试：多运动分队、轮换结构、自定义场地数量、天气阈值、意图解析、方案 diff、签到执行与复盘、GPS 距离、报名安全边界、本地动作复盘规则、个人中心、头像裁剪校验、社区输入校验、帖子筛选、球友主页、智能补人规则、可约时段校验、用户画像与球局推荐、球场站位规则与首屏渲染；
 - `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` 在 CI 中全绿（`.github/workflows/ci.yml`）；
 - 领域层为纯函数，新增规则先写测试再接 UI。
 
@@ -203,7 +211,7 @@ LLM 的 `LLM_API_KEY` **只放在 Supabase Edge Function 的 secrets 里**，不
 
 ```text
 src/
-  components/   展示组件（Header / WeatherCard / GameList / Planner / PlanView / AuthModal / ProfileCenter / CommunityModal / SmartFillModal / InviteMessageCard）
+  components/   展示组件（Header / WeatherCard / GameList / Planner / PlanView / AuthModal / ProfileCenter / CommunityModal / SmartFillModal / InviteMessageCard / RecommendationCard）
   domain/       纯函数领域层（types / draft / plan / weather / intent / diff）+ 测试
   data/         Supabase、Open-Meteo、意图解析适配与本地兜底
   services/     浏览器本地姿态识别服务（MediaPipe 抽帧）

@@ -59,6 +59,7 @@ describe('个人中心', () => {
     const html = render();
     expect(html).toContain('个人资料');
     expect(html).toContain('我的球局');
+    expect(html).toContain('系统了解');
     expect(html).toContain('退出登录');
   });
 });

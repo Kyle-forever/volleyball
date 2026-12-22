@@ -1,9 +1,14 @@
 import type { CSSProperties } from 'react';
 import { SPORTS, type SportId } from '../domain/sports';
 import { SPORT_COLORS, SPORT_ORDER } from '../domain/sportTheme';
+import type { GameRecommendation } from '../domain/userInsights';
+import { RecommendationCard } from './RecommendationCard';
 
 interface SportLandingProps {
   onPick: (sport: SportId, origin?: DOMRect) => void;
+  recommendation?: GameRecommendation | null;
+  onOpenRecommendation?: (gameId: string) => void;
+  onDismissRecommendation?: (gameId: string) => void;
 }
 
 const SPORT_ART: Record<SportId, string> = {
@@ -21,7 +26,12 @@ export function sportArtUrl(sport: SportId) {
 }
 
 /** 运动母页面：先收拢兴趣，再进入对应运动的子页面。 */
-export function SportLanding({ onPick }: SportLandingProps) {
+export function SportLanding({
+  onPick,
+  recommendation,
+  onOpenRecommendation,
+  onDismissRecommendation,
+}: SportLandingProps) {
   return (
     <section className="landing" aria-labelledby="sport-landing-title">
       <div className="landing__head">
@@ -33,6 +43,14 @@ export function SportLanding({ onPick }: SportLandingProps) {
         </h1>
         <p>先选一项想打的运动，看看附近正在约的局，也可以顺手发起一场。</p>
       </div>
+
+      {recommendation && onOpenRecommendation && onDismissRecommendation && (
+        <RecommendationCard
+          recommendation={recommendation}
+          onOpen={() => onOpenRecommendation(recommendation.gameId)}
+          onDismiss={() => onDismissRecommendation(recommendation.gameId)}
+        />
+      )}
 
       <ul className="sport-grid" aria-label="选择运动">
         {SPORT_ORDER.map((sport) => (

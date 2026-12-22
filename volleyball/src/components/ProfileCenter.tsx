@@ -11,6 +11,7 @@ import { formatDayTime } from '../domain/draft';
 import type { ProfileImageKind } from '../domain/image';
 import { myGameRole, partitionMyGames, validateNickname, type MyGameRole } from '../domain/profile';
 import { SPORTS } from '../domain/sports';
+import type { UserInsights } from '../domain/userInsights';
 import {
   COURT_LABELS,
   POSITION_LABELS,
@@ -35,6 +36,7 @@ import { sportArtUrl } from './SportLanding';
 interface ProfileCenterProps {
   user: SessionUser;
   games: Game[];
+  insights?: UserInsights | null;
   mode: DataMode;
   leavingId: string | null;
   onClose: () => void;
@@ -44,7 +46,7 @@ interface ProfileCenterProps {
   onProfileSaved: (user: SessionUser) => void;
 }
 
-type ProfileTab = 'games' | 'profile';
+type ProfileTab = 'games' | 'profile' | 'insights';
 type GameFilter = 'all' | 'hosted' | 'joined';
 
 function gameStatusLabel(game: Game): string {
@@ -58,6 +60,7 @@ function gameStatusLabel(game: Game): string {
 export function ProfileCenter({
   user,
   games,
+  insights = null,
   mode,
   leavingId,
   onClose,
@@ -317,6 +320,15 @@ export function ProfileCenter({
           >
             个人资料
           </button>
+          <button
+            type="button"
+            className={`profile-tab ${tab === 'insights' ? 'active' : ''}`}
+            role="tab"
+            aria-selected={tab === 'insights'}
+            onClick={() => setTab('insights')}
+          >
+            系统了解
+          </button>
         </div>
 
         {tab === 'games' ? (
@@ -354,7 +366,7 @@ export function ProfileCenter({
               <ul className="profile-game-list">{visibleGames.map(renderGame)}</ul>
             )}
           </div>
-        ) : (
+        ) : tab === 'profile' ? (
           <form
             className="profile-form"
             role="tabpanel"
@@ -556,6 +568,65 @@ export function ProfileCenter({
               <small>{profile ? `当前水平：${SKILL_LABELS[profile.skillLevel]}` : '正在读取资料…'}</small>
             </div>
           </form>
+        ) : (
+          <div className="profile-insights" role="tabpanel">
+            <p className="profile-insights__note">
+              这些信息由你的个人资料和报名记录自动整理，仅你自己可见，会随着你参与球局逐渐更新。
+            </p>
+            {insights ? (
+              <dl className="profile-insight-grid">
+                <div className="profile-insight-item">
+                  <dt>常用运动项目</dt>
+                  <dd>
+                    {insights.commonSports.length > 0
+                      ? insights.commonSports
+                          .map((item) => `${item.label}（${item.count} 场）`)
+                          .join('、')
+                      : '暂无参与记录'}
+                  </dd>
+                </div>
+                <div className="profile-insight-item">
+                  <dt>擅长位置</dt>
+                  <dd>
+                    {insights.positions.length > 0
+                      ? insights.positions.map((item) => item.label).join('、')
+                      : '未设置'}
+                  </dd>
+                </div>
+                <div className="profile-insight-item">
+                  <dt>空闲时间</dt>
+                  <dd>{insights.availabilityLabel}</dd>
+                </div>
+                <div className="profile-insight-item">
+                  <dt>历史参与频率</dt>
+                  <dd>
+                    {insights.participation.frequencyLabel} · 累计 {insights.participation.past} 场历史参与，
+                    近 30 天 {insights.participation.last30Days} 场
+                    {insights.participation.upcoming > 0
+                      ? `，另有 ${insights.participation.upcoming} 场已报名`
+                      : ''}
+                  </dd>
+                </div>
+                <div className="profile-insight-item">
+                  <dt>经常一起运动的球友</dt>
+                  <dd>
+                    {insights.coPlayers.length > 0
+                      ? insights.coPlayers
+                          .slice(0, 3)
+                          .map((item) => `${item.name}（${item.count} 次）`)
+                          .join('、')
+                      : '暂时还没有'}
+                  </dd>
+                </div>
+                <div className="profile-insight-item">
+                  <dt>个人水平</dt>
+                  <dd>{insights.skillLabel}</dd>
+                </div>
+              </dl>
+            ) : (
+              <div className="empty profile-empty">正在整理你的打球画像…</div>
+            )}
+          </div>
         )}
 
         <footer className="profile-footer">

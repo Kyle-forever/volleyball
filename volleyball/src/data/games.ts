@@ -252,6 +252,56 @@ export async function listGames(): Promise<Game[]> {
   return ((data as unknown as RawGame[]) ?? []).map(mapGame);
 }
 
+/**
+ * 读取“我参与过的球局”（含历史），用于个人画像、参与频率和常一起运动的球友统计。
+ * 列表首页只拉未来球局；这里单独补一次历史记录，失败时返回空数组不影响主流程。
+ */
+export async function listUserGameHistory(user: SessionUser): Promise<Game[]> {
+  if (isLocalMode()) {
+    return readDemoGames().filter(
+      (game) =>
+        game.hostId === user.id ||
+        game.registrations.some((registration) => registration.playerId === user.id),
+    );
+  }
+  if (!supabase) return [];
+  try {
+    const [hostedResult, joinedResult] = await Promise.all([
+      supabase
+        .from('games')
+        .select('id')
+        .eq('host_id', user.id)
+        .neq('status', 'cancelled')
+        .limit(200),
+      supabase
+        .from('registrations')
+        .select('game_id')
+        .eq('player_id', user.id)
+        .limit(500),
+    ]);
+    if (hostedResult.error || joinedResult.error) return [];
+    const ids = new Set<string>();
+    for (const row of hostedResult.data ?? []) {
+      if (typeof row.id === 'string') ids.add(row.id);
+    }
+    for (const row of joinedResult.data ?? []) {
+      if (typeof row.game_id === 'string') ids.add(row.game_id);
+    }
+    if (ids.size === 0) return [];
+    const { data, error } = await supabase
+      .from('games')
+      .select('*,registrations(*,profiles(nickname,skill_level))')
+      .in('id', Array.from(ids))
+      .neq('status', 'cancelled')
+      .order('starts_at', { ascending: false })
+      .limit(200);
+    if (error) return [];
+    return ((data as unknown as RawGame[]) ?? []).map(mapGame);
+  } catch {
+    return [];
+  }
+}
+
 async function ensureProfile(user: User): Promise<void> {
   if (!supabase) return;
   const metadata = user.user_metadata as { nickname?: string; username?: string } | null;

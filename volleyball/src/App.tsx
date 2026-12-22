@@ -21,6 +21,7 @@ import {
   joinGame,
   leaveGame,
   listGames,
+  listUserGameHistory,
   onAuthChange,
   signIn,
   signOut,
@@ -29,12 +30,17 @@ import {
   type DataMode,
   type Game,
   type SessionUser,
+  type UserProfile,
 } from './data/games';
 import { manageGame, type GameManagementAction } from './data/gameManagement';
 import { getCommunityBadges, type CommunityBadges } from './data/community';
 import { getCurrentCoords } from './data/geolocation';
 import { parseIntent } from './data/intent';
 import { clearSession, loadSession, saveSession } from './data/sessionStore';
+import {
+  loadDismissedRecommendationIds,
+  saveDismissedRecommendationIds,
+} from './data/recommendationStore';
 import { fetchForecast, type CurrentWeather } from './data/weather';
 import { createDefaultDraft, sportDefaults, validateDraft } from './domain/draft';
 import { diffPlans } from './domain/diff';
@@ -45,6 +51,7 @@ import { createSession, isPresent, startRound, type SessionState } from './domai
 import { minPlayers, SPORTS, type SportId } from './domain/sports';
 import { SPORT_COLORS } from './domain/sportTheme';
 import { VOLLEYBALL_SIGNUP_POSITIONS, type Draft, type PlayerInput, type Plan, type PositionId } from './domain/types';
+import { buildUserInsights, recommendGameForUser } from './domain/userInsights';
 import { assessWeather, findAlternativeWindows, sliceWindow, type HourlySeries } from './domain/weather';
 
 const GameChat = lazy(() => import('./components/GameChat'));
@@ -98,6 +105,9 @@ export default function App() {
   const [session, setSession] = useState<SessionState | null>(null);
 
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [profileDetails, setProfileDetails] = useState<UserProfile | null>(null);
+  const [historyGames, setHistoryGames] = useState<Game[]>([]);
+  const [dismissedRecommendationIds, setDismissedRecommendationIds] = useState<string[]>([]);
   const [authOpen, setAuthOpen] = useState(false);
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [communityOpen, setCommunityOpen] = useState(false);
@@ -175,10 +185,14 @@ export default function App() {
     const applyUser = (next: SessionUser | null) => {
       if (cancelled) return;
       setUser(next);
-      if (!next) return;
+      if (!next) {
+        setProfileDetails(null);
+        return;
+      }
       void getProfile(next)
         .then((profile) => {
           if (cancelled) return;
+          setProfileDetails(profile);
           setUser((current) =>
             current && current.id === next.id
               ? {
@@ -199,6 +213,25 @@ export default function App() {
       unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setProfileDetails(null);
+      setHistoryGames([]);
+      setDismissedRecommendationIds([]);
+      return;
+    }
+    let cancelled = false;
+    setDismissedRecommendationIds(loadDismissedRecommendationIds(user.id));
+    void listUserGameHistory(user)
+      .then((list) => {
+        if (!cancelled) setHistoryGames(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   useEffect(() => {
     const syncGame = () => setGameRoute(gameFromLocation());
@@ -656,6 +689,7 @@ export default function App() {
       if (next) {
         try {
           const profile = await getProfile(next);
+          setProfileDetails(profile);
           setUser({
             ...next,
             name: profile.nickname || next.name,
@@ -704,7 +738,7 @@ export default function App() {
     setFriendsOpen(true);
   }, [user, notify]);
 
-  const handleOpenGameFromProfile = useCallback(
+  const handleOpenGame = useCallback(
     (game: Game) => {
       setProfileOpen(false);
       handlePickSport(game.sport ?? 'volleyball');
@@ -718,6 +752,40 @@ export default function App() {
 
   const detailGame = games.find((game) => game.id === detailId) ?? null;
   const smartFillGame = games.find((game) => game.id === smartFillId) ?? null;
+  const insightGames = useMemo(() => {
+    const byId = new Map<string, Game>();
+    for (const game of [...historyGames, ...games]) byId.set(game.id, game);
+    return Array.from(byId.values());
+  }, [historyGames, games]);
+  const userInsights = useMemo(() => {
+    if (!user || !profileDetails) return null;
+    return buildUserInsights({ profile: profileDetails, games: insightGames, userId: user.id });
+  }, [user, profileDetails, insightGames]);
+  const recommendation = useMemo(() => {
+    if (!user || !profileDetails) return null;
+    return recommendGameForUser({
+      profile: profileDetails,
+      games: insightGames,
+      userId: user.id,
+      dismissedIds: dismissedRecommendationIds,
+    });
+  }, [user, profileDetails, insightGames, dismissedRecommendationIds]);
+  const handleOpenRecommendation = useCallback(
+    (gameId: string) => {
+      const game = insightGames.find((item) => item.id === gameId);
+      if (game) handleOpenGame(game);
+    },
+    [handleOpenGame, insightGames],
+  );
+  const handleDismissRecommendation = useCallback(
+    (gameId: string) => {
+      if (!user) return;
+      const next = [gameId, ...dismissedRecommendationIds.filter((id) => id !== gameId)];
+      setDismissedRecommendationIds(next);
+      saveDismissedRecommendationIds(user.id, next);
+    },
+    [user, dismissedRecommendationIds],
+  );
   const detailView = (
     <>
       {detailId && gameRoute.chat && (
@@ -812,7 +880,12 @@ export default function App() {
           inert={selectedSport ? true : undefined}
         >
           <Header {...headerProps} />
-          <SportLanding onPick={handlePickSport} />
+          <SportLanding
+            onPick={handlePickSport}
+            recommendation={recommendation}
+            onOpenRecommendation={handleOpenRecommendation}
+            onDismissRecommendation={handleDismissRecommendation}
+          />
         </div>
       )}
 
@@ -957,6 +1030,7 @@ export default function App() {
         <ProfileCenter
           user={user}
           games={games}
+          insights={userInsights}
           mode={mode}
           leavingId={leavingId}
           onClose={() => setProfileOpen(false)}
@@ -965,8 +1039,16 @@ export default function App() {
             void handleSignOut();
           }}
           onLeave={(game) => void handleLeave(game)}
-          onOpenGame={handleOpenGameFromProfile}
-          onProfileSaved={(nextUser) => setUser(nextUser)}
+          onOpenGame={handleOpenGame}
+          onProfileSaved={(nextUser) => {
+            setUser(nextUser);
+            void getProfile(nextUser)
+              .then((profile) => setProfileDetails(profile))
+              .catch(() => undefined);
+            void listUserGameHistory(nextUser)
+              .then((list) => setHistoryGames(list))
+              .catch(() => undefined);
+          }}
         />
       )}
       {poseOpen && (
