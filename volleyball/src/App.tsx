@@ -37,10 +37,7 @@ import { getCommunityBadges, type CommunityBadges } from './data/community';
 import { getCurrentCoords } from './data/geolocation';
 import { parseIntent } from './data/intent';
 import { clearSession, loadSession, saveSession } from './data/sessionStore';
-import {
-  loadDismissedRecommendationIds,
-  saveDismissedRecommendationIds,
-} from './data/recommendationStore';
+import { loadDismissedRecommendationIds, saveDismissedRecommendationIds } from './data/recommendationStore';
 import { fetchForecast, type CurrentWeather } from './data/weather';
 import { createDefaultDraft, sportDefaults, validateDraft } from './domain/draft';
 import { diffPlans } from './domain/diff';
@@ -199,7 +196,8 @@ export default function App() {
                   ...current,
                   name: profile.nickname || current.name,
                   avatarUrl: profile.avatarUrl,
-                  coverUrl: profile.coverUrl, preferredPositions: profile.preferredPositions,
+                  coverUrl: profile.coverUrl,
+                  preferredPositions: profile.preferredPositions,
                 }
               : current,
           );
@@ -302,8 +300,10 @@ export default function App() {
   const basePlan = useMemo(() => buildPlan({ draft: planDraft, players: planPlayers }), [planDraft, planPlayers]);
   const rosterKey = JSON.stringify([activeGameId, draft, planPlayers]);
   const [adjustment, setAdjustment] = useState<{ key: string; rows: PlayerInput[][] } | null>(null);
-  const plan = useMemo(() => adjustment?.key === rosterKey ? applyTeams(basePlan, adjustment.rows) : basePlan,
-    [adjustment, rosterKey, basePlan]);
+  const plan = useMemo(
+    () => (adjustment?.key === rosterKey ? applyTeams(basePlan, adjustment.rows) : basePlan),
+    [adjustment, rosterKey, basePlan],
+  );
   const changes = useMemo(() => diffPlans(baseline, plan), [baseline, plan]);
 
   const assessment = useMemo(
@@ -394,9 +394,7 @@ export default function App() {
         resetSportNavigation();
         if (typeof window !== 'undefined') {
           window.requestAnimationFrame(() => {
-            document
-              .querySelector<HTMLButtonElement>(`.sport-card[data-sport="${previousSport}"]`)
-              ?.focus();
+            document.querySelector<HTMLButtonElement>(`.sport-card[data-sport="${previousSport}"]`)?.focus();
           });
         }
       },
@@ -660,12 +658,15 @@ export default function App() {
       notify(`至少 ${required} 人到场才能开局`);
       return;
     }
-    if ((draft.sport ?? 'volleyball') === 'volleyball' && roster.some(player => player.source === 'estimated')) {
+    if ((draft.sport ?? 'volleyball') === 'volleyball' && roster.some((player) => player.source === 'estimated')) {
       notify('请等待至少 4 名球友报名');
       return;
     }
-    const nextPlan = (draft.sport ?? 'volleyball') === 'volleyball' && roster.length === plan.teams.flatMap(team => team.players).length
-      ? plan : buildPlan({ draft: { ...planDraft, targetPlayers: roster.length }, players: roster });
+    const nextPlan =
+      (draft.sport ?? 'volleyball') === 'volleyball' &&
+      roster.length === plan.teams.flatMap((team) => team.players).length
+        ? plan
+        : buildPlan({ draft: { ...planDraft, targetPlayers: roster.length }, players: roster });
     const started = { ...startRound(session, plan), planSignature: nextPlan.signature };
     setSession(started);
     saveSession(started);
@@ -694,7 +695,8 @@ export default function App() {
             ...next,
             name: profile.nickname || next.name,
             avatarUrl: profile.avatarUrl,
-            coverUrl: profile.coverUrl, preferredPositions: profile.preferredPositions,
+            coverUrl: profile.coverUrl,
+            preferredPositions: profile.preferredPositions,
           });
         } catch {
           /* 资料增强失败不阻断登录 */
@@ -809,6 +811,7 @@ export default function App() {
             game={detailGame}
             loading={!gamesLoaded}
             userId={user?.id}
+            userName={user?.name}
             joining={joiningId === detailId}
             leaving={leavingId === detailId}
             onLeave={(game) => void handleLeave(game)}
@@ -824,22 +827,33 @@ export default function App() {
 
   const poseEntry = (
     <button type="button" className="pose-entry" aria-haspopup="dialog" onClick={() => setPoseOpen(true)}>
-      <svg viewBox="0 0 100 80" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" aria-hidden="true">
+      <svg
+        viewBox="0 0 100 80"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="5"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
         <path d="M5 22V6h16M79 74h16V58M5 58v16h16" strokeWidth="2" opacity=".55" />
         <circle cx="46" cy="15" r="7" fill="currentColor" stroke="none" />
         <path d="M42 28 28 46 49 50 41 69M28 46 20 57 12 69M42 28 56 38 77 33" strokeLinejoin="round" />
         <path d="M42 28 61 33 77 33" strokeWidth="3" />
         <g fill="#ffae79" stroke="none">
-          <circle cx="28" cy="46" r="4"/><circle cx="49" cy="50" r="4"/><circle cx="56" cy="38" r="4"/>
-          <circle cx="82" cy="17" r="10"/>
+          <circle cx="28" cy="46" r="4" />
+          <circle cx="49" cy="50" r="4" />
+          <circle cx="56" cy="38" r="4" />
+          <circle cx="82" cy="17" r="10" />
         </g>
-        <path d="M73 17q10 2 12-9M82 15q7 2 8 8M82 15q-3 7 1 12" stroke="#24382e" strokeWidth="1.5"/>
+        <path d="M73 17q10 2 12-9M82 15q7 2 8 8M82 15q-3 7 1 12" stroke="#24382e" strokeWidth="1.5" />
       </svg>
       <span>
         <strong>排球垫球动作分析</strong>
         <small>选取 5–15 秒视频，查看姿势和改进建议</small>
       </span>
-      <b>开始复盘 <span aria-hidden="true">→</span></b>
+      <b>
+        开始复盘 <span aria-hidden="true">→</span>
+      </b>
     </button>
   );
 
@@ -908,84 +922,91 @@ export default function App() {
               />
               {detailView}
               <div hidden={Boolean(detailId)}>
-            {selectedSport === 'volleyball' && !detailId && (
-              <SportGuide games={games} loaded={gamesLoaded} user={user} draft={draft}
-                demo={mode === 'demo'} series={weatherError ? null : series}
-                onAuth={() => setAuthOpen(true)} onTime={(startsAt) => handleDraftChange({ startsAt })} />
-            )}
-            {selectedSport === 'volleyball' && poseEntry}
-            {draft.indoor ? (
-              <div className="context-bar context-bar--indoor" role="note">
-                已选室内场地，无需参考室外天气。
-              </div>
-            ) : (
-              <WeatherCard
-                current={current}
-                assessment={assessment}
-                loading={weatherLoading}
-                error={weatherError}
-                alternatives={alternatives}
-                onRefresh={() => void loadWeather()}
-                onPickTime={(iso) => handleDraftChange({ startsAt: iso })}
-              />
-            )}
+                {selectedSport === 'volleyball' && !detailId && (
+                  <SportGuide
+                    games={games}
+                    loaded={gamesLoaded}
+                    user={user}
+                    draft={draft}
+                    demo={mode === 'demo'}
+                    series={weatherError ? null : series}
+                    onAuth={() => setAuthOpen(true)}
+                    onTime={(startsAt) => handleDraftChange({ startsAt })}
+                  />
+                )}
+                {selectedSport === 'volleyball' && poseEntry}
+                {draft.indoor ? (
+                  <div className="context-bar context-bar--indoor" role="note">
+                    已选室内场地，无需参考室外天气。
+                  </div>
+                ) : (
+                  <WeatherCard
+                    current={current}
+                    assessment={assessment}
+                    loading={weatherLoading}
+                    error={weatherError}
+                    alternatives={alternatives}
+                    onRefresh={() => void loadWeather()}
+                    onPickTime={(iso) => handleDraftChange({ startsAt: iso })}
+                  />
+                )}
 
-            <GameList
-              games={games}
-              coords={coords}
-              locating={locating}
-              onLocate={() => void handleLocate()}
-              lockedSport={selectedSport}
-            />
+                <GameList
+                  games={games}
+                  coords={coords}
+                  locating={locating}
+                  onLocate={() => void handleLocate()}
+                  lockedSport={selectedSport}
+                />
 
-            <section id="planner">
-              <div className="section-head">
-                <div>
-                  <h2>AI 组局参谋</h2>
-                  <small>结合天气、人数、场地与位置偏好，生成可解释、可修改的组局方案</small>
-                </div>
-                <small>建议可修改，由组织者确认后才发布</small>
-              </div>
-              <Planner
-                court={{ key: rosterKey, onEdit: rows => setAdjustment(rows ? { key: rosterKey, rows } : null) }}
-                draft={draft}
-                onChange={handleDraftChange}
-                intent={intent}
-                parsing={parsing}
-                onParse={(text) => void handleParse(text)}
-                plan={plan}
-                assessment={assessment}
-                changes={changes}
-                published={Boolean(activeGameId)}
-                publishing={publishing}
-                lockedSport={selectedSport}
-                coords={coords}
-                locating={locating}
-                onLocate={handleLocate}
-                onAcceptChanges={() => {
-                  setBaseline(plan);
-                  notify('已按新方案更新');
-                }}
-                onPublish={() => void handlePublish()}
-              />
-            </section>
+                <section id="planner">
+                  <div className="section-head">
+                    <div>
+                      <h2>AI 组局参谋</h2>
+                      <small>结合天气、人数、场地与位置偏好，生成可解释、可修改的组局方案</small>
+                    </div>
+                    <small>建议可修改，由组织者确认后才发布</small>
+                  </div>
+                  <Planner
+                    court={{ key: rosterKey, onEdit: (rows) => setAdjustment(rows ? { key: rosterKey, rows } : null) }}
+                    draft={draft}
+                    onChange={handleDraftChange}
+                    intent={intent}
+                    parsing={parsing}
+                    onParse={(text) => void handleParse(text)}
+                    plan={plan}
+                    assessment={assessment}
+                    changes={changes}
+                    published={Boolean(activeGameId)}
+                    publishing={publishing}
+                    lockedSport={selectedSport}
+                    coords={coords}
+                    locating={locating}
+                    onLocate={handleLocate}
+                    onAcceptChanges={() => {
+                      setBaseline(plan);
+                      notify('已按新方案更新');
+                    }}
+                    onPublish={() => void handlePublish()}
+                  />
+                </section>
 
-            {activeGame && (
-              <SessionRunner
-                game={activeGame}
-                plan={plan}
-                session={session}
-                onCreate={handleCreateSession}
-                onStartGame={handleStartGame}
-                onChange={handleSessionChange}
-                onReset={handleResetSession}
-              />
-            )}
+                {activeGame && (
+                  <SessionRunner
+                    game={activeGame}
+                    plan={plan}
+                    session={session}
+                    onCreate={handleCreateSession}
+                    onStartGame={handleStartGame}
+                    onChange={handleSessionChange}
+                    onReset={handleResetSession}
+                  />
+                )}
 
-            <footer className="footer">
-              <span>野球局 · 把一句约球想法变成一场打得成的球</span>
-              <span>天气来自 Open-Meteo；球局数据来自 {mode === 'cloud' ? 'Supabase' : '本地演示存储'}</span>
-            </footer>
+                <footer className="footer">
+                  <span>野球局 · 把一句约球想法变成一场打得成的球</span>
+                  <span>天气来自 Open-Meteo；球局数据来自 {mode === 'cloud' ? 'Supabase' : '本地演示存储'}</span>
+                </footer>
               </div>
             </div>
           </div>

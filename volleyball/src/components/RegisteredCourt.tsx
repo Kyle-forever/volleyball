@@ -1,13 +1,46 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Game } from '../data/games';
 import { createDefaultDraft } from '../domain/draft';
 import { applyTeams } from '../domain/court';
 import { buildPlan } from '../domain/plan';
-import type { PlayerInput } from '../domain/types';
+import type { PlayerInput, Plan } from '../domain/types';
+import { buildLineupSnapshot, resolveLineup, rosterIdsOf, type LineupSnapshot } from '../domain/lineup';
+import { fetchLineup, publishLineup, subscribeLineup } from '../data/lineups';
 import { TacticalCourt } from './TacticalCourt';
 
-export function RegisteredCourt({ game }: { game: Game }) {
-  const [{ draft, base }] = useState(() => {
+function publishedTimeLabel(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '时间未知';
+  return new Intl.DateTimeFormat('zh-CN', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
+
+function playersFromGame(game: Game): PlayerInput[] {
+  return game.registrations.map((registration, index) => ({
+    id: registration.playerId || 'reg-' + index,
+    name: registration.name,
+    source: 'registration',
+    skill: registration.skillLevel === 'advanced' ? 4 : registration.skillLevel === 'newbie' ? 2 : 3,
+    positions: registration.positions?.length ? registration.positions : [registration.position ?? 'flexible'],
+  }));
+}
+
+export function RegisteredCourt({
+  game,
+  currentUserId,
+  currentUserName,
+}: {
+  game: Game;
+  currentUserId?: string;
+  currentUserName?: string;
+}) {
+  const isHost = Boolean(currentUserId && currentUserId === game.hostId);
+
+  const { draft, base, rosterIds } = useMemo(() => {
     const courtIds = game.courtIds?.length ? game.courtIds : [game.court];
     const draft = {
       ...createDefaultDraft(),
@@ -18,15 +51,150 @@ export function RegisteredCourt({ game }: { game: Game }) {
       maxCourts: courtIds.length,
       targetPlayers: game.registrations.length,
     };
-    const players: PlayerInput[] = game.registrations.map((r, i) => ({
-      id: r.playerId || 'reg-' + i,
-      name: r.name,
-      source: 'registration',
-      skill: r.skillLevel === 'advanced' ? 4 : r.skillLevel === 'newbie' ? 2 : 3,
-      positions: r.positions?.length ? r.positions : [r.position ?? 'flexible'],
-    }));
-    return { draft, base: buildPlan({ draft, players }) };
-  });
-  const [plan, setPlan] = useState(base);
-  return <TacticalCourt plan={plan} draft={draft} onEdit={(rows) => setPlan(rows ? applyTeams(base, rows) : base)} />;
+    const players = playersFromGame(game);
+    return {
+      draft,
+      base: buildPlan({ draft, players }),
+      rosterIds: rosterIdsOf(players),
+    };
+  }, [game]);
+
+  const [official, setOfficial] = useState<LineupSnapshot | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [syncError, setSyncError] = useState('');
+  const [publishing, setPublishing] = useState(false);
+  const [message, setMessage] = useState('');
+  const [localPlan, setLocalPlan] = useState<Plan | null>(null);
+  const lastOfficialKey = useRef('');
+
+  const resolved = useMemo(() => resolveLineup(base, official, rosterIds), [base, official, rosterIds]);
+  const officialKey = official ? JSON.stringify(official) : '';
+
+  useEffect(() => {
+    if (lastOfficialKey.current === officialKey) return;
+    lastOfficialKey.current = officialKey;
+    setLocalPlan(null);
+  }, [officialKey]);
+
+  const refresh = useCallback(async () => {
+    try {
+      const snapshot = await fetchLineup(game.id);
+      setOfficial(snapshot);
+      setLoaded(true);
+      setSyncError('');
+    } catch (error) {
+      setLoaded(true);
+      setSyncError(error instanceof Error ? error.message : '正式阵容同步失败，请稍后重试。');
+    }
+  }, [game.id]);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      if (!active) return;
+      await refresh();
+    };
+    void load();
+    const unsubscribe = subscribeLineup(game.id, () => void load());
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, 15000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    const onFocus = () => void load();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+      unsubscribe();
+    };
+  }, [game.id, refresh]);
+
+  const plan = localPlan ?? resolved.plan;
+  const status = resolved.status;
+
+  const handleEdit = useCallback(
+    (rows: PlayerInput[][] | null) => {
+      if (!rows) {
+        setLocalPlan(null);
+        setMessage('');
+        return;
+      }
+      setLocalPlan(applyTeams(base, rows));
+      setMessage('');
+    },
+    [base],
+  );
+
+  async function handlePublish() {
+    if (!isHost || publishing || !base.teams.length) return;
+    setPublishing(true);
+    setMessage('');
+    setSyncError('');
+    try {
+      const snapshot = buildLineupSnapshot(game.id, plan, { id: currentUserId ?? '', name: currentUserName ?? '队长' });
+      const saved = await publishLineup(snapshot);
+      setOfficial(saved);
+      setMessage('正式阵容已发布，其余队员的页面会自动同步。');
+    } catch (error) {
+      setSyncError(error instanceof Error ? error.message : '正式阵容发布失败，请重试。');
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  const statusText = !loaded
+    ? '正在同步正式阵容…'
+    : status === 'official' && official
+      ? `正式阵容 · ${official.publisherName} 于 ${publishedTimeLabel(official.publishedAt)} 发布`
+      : status === 'stale'
+        ? '报名名单有变化，原正式阵容已失效；当前为最新自动分队，等待队长重新发布。'
+        : '尚无正式阵容，当前显示自动分队草稿。';
+
+  const guideText = isHost
+    ? status === 'official'
+      ? '你正在查看正式阵容；继续调整站位后，可再次发布覆盖。'
+      : status === 'stale'
+        ? '请重新确认站位并发布正式阵容，所有队员会立即看到更新。'
+        : '调整好站位后点“发布正式阵容”，所有已报名队员会看到同一份阵容。'
+    : status === 'official'
+      ? '你正在查看队长发布的正式阵容；带“我”标记的位置就是你的站位，个人调整仅在本页生效。'
+      : '个人可以在这里模拟调整；正式阵容由队长发布后会在所有队员页面同步。';
+
+  return (
+    <div className="lineup-sync">
+      <div className="lineup-sync-head">
+        <div>
+          <strong>正式阵容同步</strong>
+          <span className={`lineup-status lineup-status--${loaded ? status : 'loading'}`}>{statusText}</span>
+        </div>
+        {isHost && (
+          <button
+            type="button"
+            className="btn primary"
+            disabled={publishing || !loaded || !base.teams.length}
+            onClick={() => void handlePublish()}
+          >
+            {publishing ? '发布中…' : status === 'official' ? '更新正式阵容' : '发布正式阵容'}
+          </button>
+        )}
+      </div>
+      <p className="lineup-guide">{guideText}</p>
+      {message && (
+        <p className="lineup-feedback" role="status">
+          {message}
+        </p>
+      )}
+      {syncError && (
+        <p className="lineup-feedback lineup-feedback--error" role="alert">
+          {syncError}
+        </p>
+      )}
+      <TacticalCourt plan={plan} draft={draft} onEdit={handleEdit} currentUserId={currentUserId} />
+    </div>
+  );
 }

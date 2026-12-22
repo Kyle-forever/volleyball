@@ -34,3 +34,23 @@ describe('数据库：报名函数的安全边界', () => {
     );
   });
 });
+
+describe('数据库：正式阵容的同步与权限', () => {
+  it('正式阵容表按球局唯一，并加入 Realtime 发布', () => {
+    expect(schema).toContain('create table if not exists public.game_lineups');
+    expect(schema).toContain('game_id uuid primary key references public.games(id) on delete cascade');
+    expect(schema).toMatch(/tablename = 'game_lineups'/);
+    expect(schema).toContain('alter publication supabase_realtime add table public.game_lineups');
+  });
+
+  it('只有球局发起人能发布或更新正式阵容，其他人只读', () => {
+    expect(schema).toMatch(
+      /create policy "lineups readable by everyone"\s+on public\.game_lineups for select\s+using \(true\);/,
+    );
+    expect(schema).toContain('create policy "hosts publish own game lineup"');
+    expect(schema).toContain('create policy "hosts update own game lineup"');
+    expect(schema).toContain('games.host_id = auth.uid()');
+    expect(schema).toContain('grant select on public.game_lineups to anon, authenticated;');
+    expect(schema).toContain('grant insert, update, delete on public.game_lineups to authenticated;');
+  });
+});

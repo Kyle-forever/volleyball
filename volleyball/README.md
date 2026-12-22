@@ -34,10 +34,11 @@
 | 球友社区与球友 | 顶部“社区”进入论坛发帖/评论/点赞，支持查看我的帖子和搜索帖子，点击帖子/评论作者头像可查看主页并加好友；顶部“球友”进入球友搜索、好友申请与私信，头像可查看对方公开主页；顶部“球友/社区”显示好友申请与评论消息提醒 | `src/components/CommunityModal.tsx`、`src/components/PublicProfileModal.tsx`、`src/domain/community.ts`、`src/data/community.ts` |
 | AI 智能补人    | 排球球局房主按位置缺口、可约时段、好友关系、水平和历史活跃获得可解释推荐；发送球局邀请卡片，接受后自动报名并可继续私信 | `src/domain/smartFill.ts`、`src/data/smartFill.ts`、`src/components/SmartFillModal.tsx` |
 | 用户画像与推荐 | 汇总常用运动、擅长位置、空闲时间、参与频率、常一起打球的球友和个人水平；首页推荐契合的球局，可查看或标记暂不感兴趣 | `src/domain/userInsights.ts`、`src/components/RecommendationCard.tsx`、`src/components/ProfileCenter.tsx` |
+| 正式阵容同步   | 队长在模拟站位页发布正式阵容，所有已报名队员实时同步并高亮自己的位置；报名名单变化后自动标记失效并提示重新发布 | `src/domain/lineup.ts`、`src/data/lineups.ts`、`src/components/RegisteredCourt.tsx` |
 
 ## 多运动版上线
 
-1. 在已有的 Supabase 项目中按顺序执行 `supabase/migrations/` 下所有迁移（`202612150001_multi_sport.sql`、`202612150003_*.sql`、`202612150004_multi_position_signup.sql`、`202612150005_court_type.sql`、`202612150006_game_host_controls.sql`、`202612150007_username_login.sql`、`202612150008_*.sql`、`202612150009_profile_images.sql`、`202612150010_community.sql`、`202612150011_community_notifications.sql`、`202612160012_smart_fill_invites.sql`）；或在全新项目中执行幂等的 `supabase/schema.sql` 与迁移，或直接执行 `supabase/setup.sql`。原有球局默认为排球，所有报名保留。
+1. 在已有的 Supabase 项目中按顺序执行 `supabase/migrations/` 下所有迁移（`202612150001_multi_sport.sql`、`202612150003_*.sql`、`202612150004_multi_position_signup.sql`、`202612150005_court_type.sql`、`202612150006_game_host_controls.sql`、`202612150007_username_login.sql`、`202612150008_*.sql`、`202612150009_profile_images.sql`、`202612150010_community.sql`、`202612150011_community_notifications.sql`、`202612160012_smart_fill_invites.sql`、`202612220013_game_lineups.sql`）；或在全新项目中执行幂等的 `supabase/schema.sql` 与迁移，或直接执行 `supabase/setup.sql`。原有球局默认为排球，所有报名保留。
 2. 用 `supabase/functions/parse-intent/index.ts` 更新 Edge Function，使大模型提示覆盖六种运动、多位置报名与自定义场地数量。沿用现有 Secrets 和鉴权配置。
 3. 在 GitHub Pages 部署此版本。新运动的场地名称由创建者填写，排球仍使用原来的三个场地。
 

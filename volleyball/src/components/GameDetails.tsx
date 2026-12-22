@@ -15,6 +15,7 @@ interface GameDetailsProps {
   game: Game | null;
   loading: boolean;
   userId?: string;
+  userName?: string;
   onAuth: () => void;
   joining: boolean;
   leaving: boolean;
@@ -29,6 +30,7 @@ export default function GameDetails({
   game,
   loading,
   userId,
+  userName,
   onAuth,
   joining,
   leaving,
@@ -229,12 +231,17 @@ export default function GameDetails({
       </section>
       {(joined || (userId && userId === game.hostId)) && !closed && sport === 'volleyball' && (
         <details className="tc-detail">
-          <summary>模拟站位与轮换 · {count} 人已报名</summary>
+          <summary>正式阵容与站位 · {count} 人已报名</summary>
           {count > 0 ? (
-            <DetailBoundary court key={JSON.stringify([game.id, game.registrations, game.courtIds, game.startsAt, game.durationMin])}>
-              <RegisteredCourt game={game} />
+            <DetailBoundary
+              court
+              key={JSON.stringify([game.id, game.registrations, game.courtIds, game.startsAt, game.durationMin])}
+            >
+              <RegisteredCourt game={game} currentUserId={userId} currentUserName={userName} />
             </DetailBoundary>
-          ) : <p>首位球友报名后即可模拟站位。</p>}
+          ) : (
+            <p>首位球友报名后即可模拟站位。</p>
+          )}
         </details>
       )}
       {canManage && <GameManagement game={game} manage={(action) => manage(game, action)} />}

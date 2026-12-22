@@ -13,10 +13,12 @@ export function TacticalCourt({
   plan: source,
   draft,
   onEdit,
+  currentUserId,
 }: {
   plan: Plan;
   draft: Draft;
   onEdit: CourtControls['onEdit'];
+  currentUserId?: string;
 }) {
   const [preview, setPreview] = useState<{ name: string; plan: Plan } | null>(null);
   const plan = preview?.plan ?? source;
@@ -176,7 +178,7 @@ export function TacticalCourt({
                     <button
                       key={id}
                       type="button"
-                      className={p ? 'tc-player' : 'tc-player tc-vacant'}
+                      className={(p ? 'tc-player' : 'tc-player tc-vacant') + (p?.id === currentUserId ? ' tc-me' : '')}
                       data-player={id}
                       data-zone={zone}
                       style={{ '--x': Math.floor(slot / cols), '--y': slot % cols } as CSSProperties}
@@ -203,7 +205,10 @@ export function TacticalCourt({
                       }}
                       onClick={() => (selected ? exchange(selected, id) : select(id))}
                     >
-                      <strong>{p?.name ?? '空缺'}</strong>
+                      <strong>
+                        {p?.id === currentUserId && <em className="tc-me-tag">我</em>}
+                        {p?.name ?? '空缺'}
+                      </strong>
                       {!p ? (
                         <small>{zone} 号位</small>
                       ) : (
