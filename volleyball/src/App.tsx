@@ -11,7 +11,6 @@ import { PlannerEntry } from './components/PlannerEntry';
 import { ProfileCenter } from './components/ProfileCenter';
 import { RefreshButton } from './components/RefreshButton';
 import { SessionRunner } from './components/SessionRunner';
-import { hasSeenSplash, Splash } from './components/Splash';
 import { SportLanding } from './components/SportLanding';
 import { Toast } from './components/Toast';
 import { WeatherCard } from './components/WeatherCard';
@@ -85,7 +84,6 @@ function gameFromLocation() {
 }
 
 export default function App() {
-  const [showSplash, setShowSplash] = useState(() => !hasSeenSplash());
   const [selectedSport, setSelectedSport] = useState<SportId | null>(null);
   const [closingSport, setClosingSport] = useState(false);
   const [overlayOrigin, setOverlayOrigin] = useState<OverlayRect | null>(null);
@@ -1071,7 +1069,6 @@ export default function App() {
 
   return (
     <main className="shell">
-      {showSplash && <Splash onFinish={() => setShowSplash(false)} />}
       {selectedSport === null && detailId ? (
         <>
           <Header {...headerProps} onHome={handleSwitchSport} />
@@ -1304,7 +1301,7 @@ export default function App() {
           />
         </Suspense>
       )}
-      {!showSplash && <RefreshButton onRefresh={handleRefresh} refreshing={refreshing} />}
+      <RefreshButton onRefresh={handleRefresh} refreshing={refreshing} />
       <Toast message={toast} />
     </main>
   );
