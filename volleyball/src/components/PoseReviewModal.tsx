@@ -1,33 +1,12 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { reviewBump, type BumpReviewResult, type FindingStatus } from '../domain/bumpReview';
-import { analyzePoseVideo, type PoseAnalysisProgress } from '../services/poseAnalyzer';
-import { PoseSkeleton } from './PoseSkeleton';
-
+import { reviewCloud, type Report } from '../services/poseAnalyzer';
 interface PoseReviewModalProps {
   onClose: () => void;
 }
-
-interface ReviewOutput {
-  review: BumpReviewResult;
-  truncated: boolean;
-  fileName: string;
-}
-
-const STATUS_LABEL: Record<FindingStatus, string> = {
-  good: '做得稳',
-  adjust: '可以调整',
-  risk: '需要注意',
-  info: '提示',
-};
-
-const VIEW_LABEL: Record<BumpReviewResult['quality']['view'], string> = {
-  side: '侧面视角',
-  front: '正面视角',
-  angled: '斜侧视角',
-  unknown: '视角未知',
-};
-
+type PoseAnalysisProgress = { phase: 'video'; percent: number; message: string };
+type ReviewOutput = { review: Report; fileName: string };
 export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
+  const [consent, setConsent] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [stage, setStage] = useState<'idle' | 'analyzing' | 'done' | 'error'>('idle');
   const [progress, setProgress] = useState<PoseAnalysisProgress>({
@@ -75,6 +54,7 @@ export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
   const resetSelection = () => {
     abortRef.current?.abort();
     abortRef.current = null;
+    setConsent(false);
     setFile(null);
     setStage('idle');
     setOutput(null);
@@ -93,6 +73,7 @@ export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
     }
     abortRef.current?.abort();
     abortRef.current = null;
+    setConsent(false);
     setFile(next);
     setStage('idle');
     setOutput(null);
@@ -101,7 +82,7 @@ export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
   };
 
   const startAnalysis = async () => {
-    if (!file || stage === 'analyzing') return;
+    if (!file || !consent || stage === 'analyzing') return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -110,16 +91,16 @@ export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
     setOutput(null);
     setProgress({ phase: 'video', percent: 0, message: '准备分析视频…' });
     try {
-      const analysis = await analyzePoseVideo({
-        file,
-        signal: controller.signal,
-        onProgress: (next) => {
-          if (aliveRef.current && !controller.signal.aborted) setProgress(next);
-        },
+      const review = await reviewCloud(file, controller.signal, (n) => {
+        if (aliveRef.current && !controller.signal.aborted)
+          setProgress({
+            phase: 'video',
+            percent: n === 12 ? 80 : n * 5,
+            message: n === 12 ? 'DeepSeek 正在分析动作…' : '正在提取画面 ' + n + '/12',
+          });
       });
       if (!aliveRef.current || controller.signal.aborted) return;
-      const review = reviewBump(analysis.frames);
-      setOutput({ review, truncated: analysis.truncated, fileName: file.name });
+      setOutput({ review, fileName: file.name });
       setStage('done');
     } catch (cause) {
       if (controller.signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) return;
@@ -155,7 +136,7 @@ export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
       >
         <div className="pose-head">
           <div>
-            <p className="pose-kicker">本机分析 · 视频不上传</p>
+            <p className="pose-kicker">DeepSeek Flash · 云端复盘</p>
             <h2 id="pose-title">排球垫球动作分析</h2>
           </div>
           <button type="button" className="btn ghost pose-close" aria-label="关闭复盘" onClick={handleClose}>
@@ -168,71 +149,35 @@ export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
             <p className="pose-result-file">{output.fileName}</p>
             <div className="pose-result-head">
               <div>
-                <h3>{output.review.summary}</h3>
-                <p className="pose-meta">
-                  有效姿态 {output.review.quality.validFrames}/{output.review.quality.totalFrames} 帧 ·{' '}
-                  {VIEW_LABEL[output.review.quality.view]}
-                </p>
+                <h3>{output.review.valid ? '垫球动作复盘' : '未能确认完整垫球动作，本次不评分'}</h3>
+                <p>{output.review.summary}</p>
               </div>
-              {output.review.score !== null && (
-                <div className="pose-score" aria-label={`姿态参考分 ${output.review.score}`}>
+              {output.review.valid && (
+                <div className="pose-score">
                   <b>{output.review.score}</b>
-                  <span>姿态参考分</span>
+                  <span>AI 参考分</span>
                 </div>
               )}
             </div>
-
-            {output.truncated && <p className="pose-warning">视频较长，本次只分析前 15 秒。</p>}
-            {output.review.quality.issues.length > 0 && (
-              <ul className="pose-warnings">
-                {output.review.quality.issues.map((issue) => (
-                  <li key={issue}>{issue}</li>
+            <h3>{output.review.valid ? '练习建议' : '重拍建议'}</h3>
+            <p>{output.review.advice}</p>
+            <details>
+              <summary>查看本次分析的 12 张截图</summary>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 6 }}>
+                {output.review.frames.map((src, i) => (
+                  <div key={i}>
+                    <img src={src} alt={'第 ' + (i + 1) + ' 帧'} style={{ width: '100%' }} />
+                    {i + 1}
+                    {output.review.valid && i + 1 === output.review.start
+                      ? ' · 开始'
+                      : output.review.valid && i + 1 === output.review.end
+                        ? ' · 结束'
+                        : ''}
+                  </div>
                 ))}
-              </ul>
-            )}
-
-            {output.review.canReview && (
-              <>
-                <div className="pose-frames">
-                  <figure>
-                    <PoseSkeleton frame={output.review.keyframes.prep} label="准备" />
-                    <figcaption>准备 · 最低重心</figcaption>
-                  </figure>
-                  <figure>
-                    <PoseSkeleton frame={output.review.keyframes.platform} label="平台" />
-                    <figcaption>平台 · 手臂姿态</figcaption>
-                  </figure>
-                  <figure>
-                    <PoseSkeleton frame={output.review.keyframes.finish} label="结束" />
-                    <figcaption>结束 · 收尾姿态</figcaption>
-                  </figure>
-                </div>
-                <p className="pose-frames-note">以上为关键帧的骨架示意，不是原视频画面。</p>
-
-                <div className="pose-findings">
-                  {output.review.findings.map((finding) => (
-                    <article
-                      key={finding.id}
-                      className={`pose-finding ${finding.status}${finding.advisory ? ' is-advisory' : ''}`}
-                    >
-                      <div className="pose-finding-head">
-                        <b>{finding.title}</b>
-                        <span className={`finding-badge ${finding.status}`}>{STATUS_LABEL[finding.status]}</span>
-                        {finding.advisory && <em>建议项 · 不计分</em>}
-                      </div>
-                      <p>{finding.detail}</p>
-                      {finding.suggestion && <p className="pose-suggestion">{finding.suggestion}</p>}
-                    </article>
-                  ))}
-                </div>
-              </>
-            )}
-
-            <ul className="pose-notes">
-              {output.review.notes.map((note) => (
-                <li key={note}>{note}</li>
-              ))}
-            </ul>
+              </div>
+            </details>
+            <p className="pose-meta">截图可能遗漏触球瞬间，评分仅供练习参考。</p>
             <div className="pose-actions">
               <button type="button" className="btn" onClick={resetSelection}>
                 换一个视频
@@ -245,7 +190,8 @@ export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
         ) : (
           <>
             <p className="pose-intro">
-              选择 5–15 秒的垫球视频，人物尽量全身入镜，镜头可从侧面固定拍摄。视频只在浏览器本机分析，不会上传或保存。
+              选择 5–15 秒的垫球视频，人物尽量全身入镜，镜头可从侧面固定拍摄。请先登录野球局。浏览器会等间隔截取 12
+              张画面，经 Supabase 发送到 DeepSeek 分析，不发送原视频。
             </p>
 
             {stage === 'analyzing' ? (
@@ -261,7 +207,7 @@ export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
                   <span style={{ width: `${progress.percent}%` }} />
                 </div>
                 <p className="pose-progress-message">{progress.message}</p>
-                <p className="pose-progress-hint">首次分析需要加载本地姿态模型，耗时会长一点，请稍候。</p>
+                <p className="pose-progress-hint">取消可停止等待，已经发送的截图无法撤回。</p>
                 <div className="pose-actions">
                   <button type="button" className="btn" onClick={cancelAnalysis}>
                     取消分析
@@ -282,7 +228,17 @@ export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
                   {file ? '重新选择视频' : '选择垫球视频'}
                 </label>
                 <span className="pose-file-name">{file ? file.name : '还没有选择视频'}</span>
-                <p className="pose-pick-tip">支持手机/电脑里的常见视频文件，建议文件不要过大。</p>
+                <p className="pose-pick-tip">最多 15 秒、300 MB，建议使用 MP4。</p>
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 14, lineHeight: 1.6 }}>
+                  <input
+                    style={{ width: 18, height: 18, flexShrink: 0 }}
+                    type="checkbox"
+                    checked={consent}
+                    disabled={!file}
+                    onChange={(e) => setConsent(e.target.checked)}
+                  />
+                  我已获得画面中相关人员的同意，并同意发送 12 张截图至 DeepSeek 进行云端分析。
+                </label>
                 {error && (
                   <p className="modal-error pose-error" role="alert">
                     {error}
@@ -292,7 +248,12 @@ export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
                   <button type="button" className="btn" onClick={handleClose}>
                     取消
                   </button>
-                  <button type="button" className="btn primary" disabled={!file} onClick={() => void startAnalysis()}>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={!file || !consent}
+                    onClick={() => void startAnalysis()}
+                  >
                     {stage === 'error' ? '重新分析' : '开始分析'}
                   </button>
                 </div>
@@ -301,7 +262,7 @@ export function PoseReviewModal({ onClose }: PoseReviewModalProps) {
 
             <ul className="pose-notes">
               <li>当前先支持垫球动作；发球和扣球会在后续阶段加入。</li>
-              <li>画面里看不到排球，结果只能作为身体姿态参考，不能判断触球时机或球的落点。</li>
+              <li>请只拍摄一个人和一次完整动作，避免出现旁人及隐私信息。</li>
             </ul>
           </>
         )}
