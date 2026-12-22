@@ -114,22 +114,3 @@ export function resolveLineup(
   const plan = restoreLineupPlan(base, snapshot, currentRosterIds);
   return plan ? { plan, status: 'official' } : { plan: base, status: 'stale' };
 }
-
-/** 比较当前站位与基准阵容的球员顺序、位置和水平，用于判断是否有未同步调整。 */
-export function lineupsDiffer(current: Plan, baseline: Plan): boolean {
-  if (current.teams.length !== baseline.teams.length) return true;
-  return current.teams.some((team, index) => {
-    const other = baseline.teams[index];
-    if (!other || team.id !== other.id || team.players.length !== other.players.length) return true;
-    return team.players.some((player, playerIndex) => {
-      const peer = other.players[playerIndex];
-      if (!peer) return true;
-      return (
-        player.id !== peer.id ||
-        player.skill !== peer.skill ||
-        player.positions.length !== peer.positions.length ||
-        player.positions.some((position, positionIndex) => position !== peer.positions[positionIndex])
-      );
-    });
-  });
-}
