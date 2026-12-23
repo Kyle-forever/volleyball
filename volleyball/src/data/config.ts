@@ -13,7 +13,7 @@ export const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? DEFAULT_S
 const DEFAULT_INTENT_ENDPOINT = `${SUPABASE_URL}/functions/v1/parse-intent`;
 export const INTENT_ENDPOINT = (import.meta.env.VITE_INTENT_ENDPOINT ?? DEFAULT_INTENT_ENDPOINT).trim();
 
-/** 球场坐标（可在 .env 覆盖，避免把具体校区写死）。 */
+/** 默认天气坐标（可在 .env 覆盖），仅在浏览器定位不可用或未授权时作为回退。 */
 export const WEATHER_LAT = Number(import.meta.env.VITE_WEATHER_LAT ?? '40.16');
 export const WEATHER_LON = Number(import.meta.env.VITE_WEATHER_LON ?? '116.29');
 

@@ -45,8 +45,8 @@ export function describeWeatherCode(code: number): string {
   return '雷雨';
 }
 
-/** Open-Meteo 免费接口，无需 key；时区固定为 Asia/Shanghai，返回本地小时序列。 */
-export async function fetchForecast(lat = WEATHER_LAT, lon = WEATHER_LON, signal?: AbortSignal): Promise<Forecast> {
+/** 构造 Open-Meteo 请求地址；时区固定为 Asia/Shanghai。 */
+export function forecastUrl(lat = WEATHER_LAT, lon = WEATHER_LON): string {
   const params = new URLSearchParams({
     latitude: String(lat),
     longitude: String(lon),
@@ -55,7 +55,12 @@ export async function fetchForecast(lat = WEATHER_LAT, lon = WEATHER_LON, signal
     forecast_days: '3',
     timezone: 'Asia/Shanghai',
   });
-  const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`, { signal });
+  return `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
+}
+
+/** Open-Meteo 免费接口，无需 key；时区固定为 Asia/Shanghai，返回本地小时序列。 */
+export async function fetchForecast(lat = WEATHER_LAT, lon = WEATHER_LON, signal?: AbortSignal): Promise<Forecast> {
+  const response = await fetch(forecastUrl(lat, lon), { signal });
   if (!response.ok) throw new Error(`天气接口返回 ${response.status}`);
   const payload = (await response.json()) as OpenMeteoResponse;
   const hourly = payload.hourly;

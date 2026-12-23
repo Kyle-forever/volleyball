@@ -288,29 +288,45 @@ export default function App() {
     }
   }, [detailId]);
 
-  const loadWeather = useCallback(async () => {
+  const loadWeather = useCallback(async (position: Coords | null, signal?: AbortSignal) => {
     setWeatherLoading(true);
     setWeatherError('');
     try {
-      const forecast = await fetchForecast();
+      const forecast = await fetchForecast(position?.lat, position?.lng, signal);
+      if (signal?.aborted) return;
       setSeries(forecast.series);
       setCurrent(forecast.current);
     } catch (cause) {
+      if (signal?.aborted) return;
       setWeatherError(cause instanceof Error ? cause.message : '天气加载失败');
     } finally {
-      setWeatherLoading(false);
+      if (!signal?.aborted) setWeatherLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadWeather();
-  }, [loadWeather]);
+    const controller = new AbortController();
+    void loadWeather(coords, controller.signal);
+    return () => controller.abort();
+  }, [coords, loadWeather]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getCurrentCoords()
+      .then((position) => {
+        if (!cancelled) setCoords(position);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleRefresh = useCallback(async () => {
     if (refreshing) return;
     setRefreshing(true);
     try {
-      await Promise.all([loadGames(), loadWeather(), refreshAccount(), refreshCommunityBadges()]);
+      await Promise.all([loadGames(), loadWeather(coords), refreshAccount(), refreshCommunityBadges()]);
       await runRefreshHandlers();
       notify('已刷新，最新球局已同步');
     } catch {
@@ -318,7 +334,7 @@ export default function App() {
     } finally {
       setRefreshing(false);
     }
-  }, [refreshing, loadGames, loadWeather, refreshAccount, refreshCommunityBadges, notify]);
+  }, [refreshing, loadGames, loadWeather, coords, refreshAccount, refreshCommunityBadges, notify]);
 
   useEffect(() => {
     setSession(activeGameId ? loadSession(activeGameId) : null);
@@ -808,9 +824,7 @@ export default function App() {
   const handleRescheduled = useCallback(
     async (gameId: string, startsAt: string) => {
       const normalized = new Date(startsAt).toISOString();
-      setGames((current) =>
-        current.map((item) => (item.id === gameId ? { ...item, startsAt: normalized } : item)),
-      );
+      setGames((current) => current.map((item) => (item.id === gameId ? { ...item, startsAt: normalized } : item)));
       notify('球局时间已更新，正式阵容已失效并等待发起人重新发布');
       await loadGames();
     },
@@ -1134,7 +1148,7 @@ export default function App() {
                     loading={weatherLoading}
                     error={weatherError}
                     alternatives={alternatives}
-                    onRefresh={() => void loadWeather()}
+                    onRefresh={() => void loadWeather(coords)}
                     onPickTime={(iso) => handleDraftChange({ startsAt: iso })}
                   />
                 )}

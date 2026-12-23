@@ -14,5 +14,7 @@ describe('首屏渲染', () => {
     for (const label of ['排球', '足球', '篮球', '乒乓球', '网球', '羽毛球']) {
       expect(html).toContain(`>${label}<`);
     }
+    expect(html).not.toContain('北京邮电大学');
+    expect(html).not.toContain('沙河校区');
   });
 });

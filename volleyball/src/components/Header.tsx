@@ -45,7 +45,6 @@ export function Header({
             野球<span>局</span>
           </div>
         )}
-        <div className="location">⌖ 北京邮电大学 · 沙河校区</div>
       </div>
       <div className="topright">
         <span className="links">
